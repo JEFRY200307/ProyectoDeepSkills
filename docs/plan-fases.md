@@ -20,7 +20,9 @@ Ciclo en cada fase: **planear → ejecutar → verificar**. Un commit al cerrar 
 - ~~Descargar y verificar los datos de los autores.~~ Hecho: 134/134, sin NaN (decisión #14).
 - ~~Verificación en Colab: TabPFN con GPU y calibración.~~ Hecho el 19 nov 2026 en L4 (`computo.md`). Se corrigieron un segfault de numba/stumpy (decisión #17) y la lentitud del preprocesamiento de TabPFN (decisión #18). T4 y A100 no se calibraron: la L4 resultó suficiente.
 
-## Fase 2: Reproducir el experimento de clasificación completo (pedido de Diego)
+## Fase 2: Reproducir el experimento de clasificación completo (pedido de Diego) ✅
+
+Hecha el 29 nov 2026: los 3 extractores reproducen a los autores sin diferencia significativa (Wilcoxon p = 0.221 / 0.543 / 0.691). Detalle en [resultados.md](resultados.md). Falta el correo a Diego.
 
 El paper tiene dos experimentos: clasificación (TSC, 134 datasets) y regresión (TSER, 55). Se replica **TSC completo**: **3 extractores (catch22, tsfresh, MultiROCKET) × 134 datasets × 30 resamples** (decisión #7).
 

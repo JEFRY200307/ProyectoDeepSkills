@@ -37,6 +37,29 @@ Corrido del 19 al 25 nov 2026: 2 sesiones Colab L4 (shards 0 y 1) + Kaggle T4 pa
 
 **Conclusión:** MultiROCKET-TabPFN queda reproducido.
 
-## tsfresh + TabPFN — en curso
+## tsfresh + TabPFN (tsfresh-TabPFN) ✅ completo
 
-Extracción completa (134/134, sin NaN). TabPFN: 61 de 134 datasets al 25 nov 2026 (shards 0 y 1 en Colab L4; LSST completo en Kaggle).
+Extracción: 134/134 sin NaN (AWS/Colab CPU; EigenWorms y MotorImagery por bloques, decisión #19). TabPFN: 2 sesiones Colab L4 (shards 0 y 1) + Kaggle T4 para LSST, del 23 al 29 nov 2026.
+
+| | Nuestra | Autores |
+|---|---|---|
+| Datasets × resamples | 134 × 30 | 134 × 30 |
+| Accuracy media | **0.8477** | **0.8478** |
+
+- Diferencia media: **0.0000**. Victorias/empates/derrotas: 30 / 66 / 38. **Wilcoxon p = 0.691**: no hay diferencia significativa con los autores.
+- **2 617 de 4 020 resamples (65 %) dan exactamente la misma accuracy.** Mediana de |diferencia| por dataset: 0.0001; percentil 95: 0.0051. Los 134 datasets quedan dentro de 2 errores estándar de la media de los autores.
+- Solo 3 datasets pasan de 0.01: PigCVP (+0.0167) y PigArtPressure (+0.0135), con 52 clases (`ManyClassClassifier` sin semilla, como en catch22 y MultiROCKET), y MotorImagery (−0.0143). MotorImagery tiene 2 clases, 100 series de test y accuracy ~0.5 (casi azar), así que es muy sensible. Además tiene 49 728 features: con más de 500, TabPFN submuestrea features, y el orden de columnas de tsfresh depende del reparto en paralelo (`imap_unordered`), así que no es el mismo que el de los autores. Es una explicación plausible, no verificada.
+- Los 7 datasets de ECG de UCR quedan a ≤ 0.0007 de los autores; 4 de ellos son idénticos en la media. LSST (corrido en Kaggle) +0.0009; EigenWorms (extraído por bloques) −0.0003.
+- Gráfico: `results/compare_tsfresh.png`. Detalle por dataset: `results/compare_tsfresh.csv`.
+
+**Conclusión:** tsfresh-TabPFN queda reproducido.
+
+## Resumen de la Fase 2
+
+| Extractor | Nuestra | Autores | Diferencia | W/T/L | Wilcoxon p |
+|---|---|---|---|---|---|
+| catch22 | 0.7992 | 0.7993 | −0.0001 | 32/60/42 | 0.221 |
+| MultiROCKET | 0.8632 | 0.8632 | +0.0001 | 60/24/50 | 0.543 |
+| tsfresh | 0.8477 | 0.8478 | 0.0000 | 30/66/38 | 0.691 |
+
+El experimento de clasificación (TSC) de TS2TabPFN queda reproducido completo: 3 extractores × 134 datasets × 30 resamples, sin diferencias significativas con los autores. El orden entre extractores también coincide con las tablas de los autores (MultiROCKET > tsfresh > catch22), y MultiROCKET es el mejor, como dice el paper (§5).
