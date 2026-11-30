@@ -39,10 +39,15 @@ Orden de ejecución, pensado para tener un primer resultado pronto:
 
 ## Fase 3: Pipeline de ECG con PTB-XL (objetivo principal de la investigación)
 
-- PTB-XL completo a 100 Hz con los folds oficiales (1-8 train, 9 validación, 10 test). Tarea inicial: superclases diagnósticas (NORM, MI, STTC, CD, HYP).
-- Extractores genéricos (los de Fase 2) y específicos (NeuroKit2 / `ECG_Feature_Extraction`; ECGomics si es abierto).
-- tsfresh se extrae por lotes guardados en Drive, por su costo.
-- **Verificación:** pruebas de forma de datos, ausencia de pacientes compartidos entre folds y métricas sobre el fold 10.
+Pregunta: con TabPFN 2.5 fijo, ¿qué clasifica mejor las superclases de PTB-XL: extractores genéricos, específicos de ECG o la combinación? Decisiones #20–#25 (29 nov 2026).
+
+- **3.0 Datos ✅ (29 nov 2026).** 21 388 registros con superclase, sin pacientes compartidos entre folds; detalle en `datasets.md`. Código: `src/ts2tabpfn/ptbxl.py`, `scripts/prepare_ptbxl.py`. PTB-XL 1.0.3 a 100 Hz (y 500 Hz para el control de 3.2), en `data/raw/ptbxl/` con `SOURCE.md` (versión, fecha, SHA-256). Superclases NORM, MI, STTC, CD, HYP desde `scp_codes` + `scp_statements.csv` (`diagnostic_class`); se excluyen los registros sin superclase (criterio a verificar contra el código de ejemplo de PhysioNet antes de copiarlo). Folds oficiales: 1–8 train, 9 validación (solo revisión, nada se ajusta), 10 test. Señal cruda en mV, sin normalizar. Pruebas: formas, ningún `patient_id` compartido entre folds, distribución de etiquetas.
+- **3.1 Genéricos** (código de la Fase 2, 12 derivaciones): catch22 (264 features), tsfresh (~9 300; imputación ajustada solo con train) y MultiROCKET (`fit` con train).
+- **3.2 Específicos:** `ECG_Feature_Extraction` adaptado a `src/` (12 features en III, aVL, aVF, V3; se corrigen el `range(20000)` fijo, los 500 Hz fijos y la API de neurokit2 0.3.0, citando el origen) y NeuroKit2 directo en las 12 derivaciones. Ambos a 100 Hz y, como control, a 500 Hz. Combinado: genérico + específico concatenados. ECGomics solo si su extractor es abierto.
+- **3.3 Clasificación:** 5 TabPFN binarios (uno por superclase, misma configuración que la Fase 2), contexto = folds 1–8. Métrica principal: AUC macro en el fold 10 (la del benchmark PTB-XL); además AUC por clase, F1 y tiempos. 5 semillas de TabPFN + intervalos bootstrap sobre el fold 10. Runner reanudable: un resultado por (extractor, superclase, semilla).
+- **3.4 Cómputo:** calibración con ~500 registros antes de correr todo. Extracción de catch22/NeuroKit2 en local o Colab CPU, tsfresh en AWS (~260 000 series de 1 000 puntos), TabPFN en Colab L4 + Kaggle. Si un contexto de ~17 000 filas no entra en VRAM, se documenta y se consulta antes de reducir nada.
+- **Verificación:** prueba por cada función nueva, sin pacientes compartidos, nada ajustado con el fold 10, revisar leakage si algo da demasiado bien. Resultados en `results/` (CSV + gráfico + commit).
+- Nota: `references/ECG_Feature_Extraction/PTB-XL-ML.ipynb` no es un baseline válido (tarea binaria con `train_test_split` aleatorio, sin `strat_fold` ni separación por paciente).
 
 ## Fase 4: Comparación y reporte
 

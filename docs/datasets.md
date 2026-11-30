@@ -46,6 +46,21 @@ Total aproximado: **~370 h de GPU**. No es viable completo en Colab gratuito.
 | 5 | **ECG Fragment** | Subconjunto de MIT-BIH clasificado por riesgo; difícil | <https://physionet.org/content/ecg-fragment-high-risk-label/1.0.0/> |
 | 6 | **MIMIC-IV-ECG** | ~800 000 registros de ~160 000 pacientes; dejar para el final | <https://physionet.org/content/mimic-iv-ecg/1.0/> (⚠️ en el correo el enlace apuntaba por error a HUCA) |
 
+### PTB-XL 1.0.3 descargado (29 nov 2026, Fase 3.0)
+
+- Zip oficial de PhysioNet, 1.84 GB, SHA-256 `2d98687a9c69c8df03dbd69e0c569b3363981a0f667861c279c747d4aec29812`. Los 87 203 archivos coinciden con su `SHA256SUMS.txt`. Detalle local en `data/raw/ptbxl/SOURCE.md` (no versionado).
+- 21 799 registros de 18 869 pacientes; **411 sin superclase diagnóstica** se excluyen → **21 388 registros** (18 617 pacientes). Criterio idéntico a `example_physionet.py:25-33`.
+- **Ningún paciente compartido** entre train (folds 1–8), val (9) y test (10).
+- Señales a 100 Hz: (21 388, 12, 1 000) en mV, sin NaN. Derivaciones: I, II, III, aVR, aVL, aVF, V1–V6. Rango −20.0 a 17.2 mV (hay registros con artefactos; no se normaliza, decisión #23).
+
+| Split | Registros | Pacientes | NORM | MI | STTC | CD | HYP | Multi-etiqueta |
+|---|---|---|---|---|---|---|---|---|
+| train (1–8) | 17 084 | 14 823 | 7 596 | 4 379 | 4 186 | 3 907 | 2 119 | 4 127 |
+| val (9) | 2 146 | 1 917 | 955 | 540 | 528 | 495 | 268 | 509 |
+| test (10) | 2 158 | 1 877 | 963 | 550 | 521 | 496 | 262 | 508 |
+
+Fuente: `results/ptbxl_labels.csv`.
+
 ## Decisión inicial
 
 Empezar con **PTB-XL** porque:
