@@ -105,6 +105,12 @@ def save_chunk(path: str | Path, features: pd.DataFrame) -> None:
 
 def assemble_chunks(parts_dir: str | Path, n_chunks: int):
     """Imputed full feature matrix once all chunks exist; None while some are missing."""
+    full = load_chunks(parts_dir, n_chunks)
+    return None if full is None else impute_features(full)
+
+
+def load_chunks(parts_dir: str | Path, n_chunks: int):
+    """All chunks joined in row order (not imputed), columns aligned by name; None if some are missing."""
     paths = [chunk_path(parts_dir, c, n_chunks) for c in range(n_chunks)]
     if not all(p.exists() for p in paths):
         return None
@@ -121,8 +127,7 @@ def assemble_chunks(parts_dir: str | Path, n_chunks: int):
         if set(frame.columns) != set(columns) or len(frame.columns) != len(columns):
             raise ValueError(f"Chunk {i} has different features than chunk 0 in {parts_dir}")
         frames[i] = frame[columns]
-    full = pd.concat(frames, ignore_index=True)
-    return impute_features(full)
+    return pd.concat(frames, ignore_index=True)
 
 
 def extract_tsfresh_chunked(X_train, X_test, parts_dir, n_chunks: int, chunk_ids=None,
