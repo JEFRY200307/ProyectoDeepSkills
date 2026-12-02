@@ -171,29 +171,34 @@ def _nanmean(values) -> float:
 
 
 def nk_lead(signal, sampling_rate: int) -> np.ndarray:
-    """The len(NK_FEATURES) values of one lead; all NaN if NeuroKit2 fails on it."""
+    """The len(NK_FEATURES) values of one lead; NaN where NeuroKit2 fails on it.
+
+    Durations and the delineated fraction pair points of the same beat, so they need every
+    delineation list to have one entry per R peak; when NeuroKit2 returns lists of other
+    lengths they are NaN (rate and amplitudes do not need the pairing).
+    """
     import neurokit2 as nk
 
     out = np.full(len(NK_FEATURES), np.nan)
     try:
         signals, info = nk.ecg_process(np.asarray(signal, dtype=np.float64), sampling_rate=sampling_rate)
+        points = {key: np.asarray(info[key], dtype=float).ravel() for key in _NK_POINTS}
+        clean = signals["ECG_Clean"].to_numpy()
     except Exception:
         return out
-    points = {key: np.asarray(info[key], dtype=float) for key in _NK_POINTS}
+    n_beats = len(points["ECG_R_Peaks"])
     rate = 60 / (np.diff(points["ECG_R_Peaks"]) / sampling_rate)
     if len(rate):
         out[0] = rate.mean()
         out[1] = rate.std() if len(rate) > 1 else np.nan
-    for k, (start, end) in enumerate(_NK_INTERVALS):
-        out[2 + k] = _nanmean((points[end] - points[start]) / sampling_rate)
-    clean = signals["ECG_Clean"].to_numpy()
     for k, key in enumerate(_NK_AMPLITUDES):
         idx = points[key][np.isfinite(points[key])].astype(int)
+        idx = idx[(idx >= 0) & (idx < len(clean))]
         out[8 + k] = clean[idx].mean() if len(idx) else np.nan
-    n_beats = len(points["ECG_R_Peaks"])
-    if n_beats:
-        complete = np.all([np.isfinite(points[key]) for key in _NK_POINTS], axis=0)
-        out[13] = complete.mean()
+    if n_beats and all(len(points[key]) == n_beats for key in _NK_POINTS):
+        for k, (start, end) in enumerate(_NK_INTERVALS):
+            out[2 + k] = _nanmean((points[end] - points[start]) / sampling_rate)
+        out[13] = np.all([np.isfinite(points[key]) for key in _NK_POINTS], axis=0).mean()
     return out
 
 

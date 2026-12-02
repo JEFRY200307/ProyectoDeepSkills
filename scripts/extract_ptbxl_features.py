@@ -36,8 +36,26 @@ from ts2tabpfn.ptbxl_features import (  # noqa: E402
     feature_file,
     generic_features,
     impute_with_train,
+    load_features,
     save_features,
 )
+
+
+def specific_features_chunked(X, extractor, sampling_rate, parts_dir, chunk_size, n_jobs, leads):
+    """specific_features in row blocks saved to disk; finished blocks are reused on a rerun."""
+    parts_dir = Path(parts_dir)
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    blocks, columns = [], None
+    for start in range(0, len(X), chunk_size):
+        end = min(start + chunk_size, len(X))
+        path = parts_dir / f"rows_{start:06d}_{end:06d}.npz"
+        if not path.exists():
+            print(f"  {extractor} block rows {start}-{end}", flush=True)
+            F, columns = specific_features(X[start:end], extractor, sampling_rate, n_jobs=n_jobs, leads=leads)
+            save_features(path, F, np.arange(start, end), columns)
+        F, _, columns = load_features(path)
+        blocks.append(F)
+    return np.concatenate(blocks), columns
 
 
 def main() -> None:
@@ -71,8 +89,9 @@ def main() -> None:
                                               log=lambda msg: print(msg, flush=True))
             F, columns = impute_with_train(raw, train), list(raw.columns)
         elif extractor in SPECIFIC_EXTRACTORS:
-            F, columns = specific_features(X, extractor, args.sampling_rate, n_jobs=args.n_jobs,
-                                           leads=data["leads"])
+            parts = Path(args.features_dir) / f"{extractor}_parts_{args.sampling_rate}hz"
+            F, columns = specific_features_chunked(X, extractor, args.sampling_rate, parts, args.chunk_size,
+                                                   args.n_jobs, data["leads"])
         else:
             F = generic_features(X, train, extractor, random_state=SEED, n_jobs=args.n_jobs)
         seconds = time.time() - start

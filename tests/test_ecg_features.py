@@ -161,3 +161,20 @@ def test_nk_flat_lead_is_nan_only_there():
 def test_unknown_specific_extractor():
     with pytest.raises(ValueError, match="Unknown extractor"):
         specific_features(np.zeros((1, 12, 100)), "hrv", 100)
+
+
+def test_nk_lead_unaligned_delineation(monkeypatch):
+    """Lists of other length than the R peaks: no pairing (durations NaN), rate and amplitudes kept."""
+    import neurokit2 as nk
+    import pandas as pd
+
+    r = np.array([100, 200, 300])
+    info = {key: r - 1 for key in ("ECG_P_Onsets", "ECG_P_Peaks", "ECG_P_Offsets", "ECG_R_Onsets", "ECG_Q_Peaks",
+                                   "ECG_S_Peaks", "ECG_R_Offsets", "ECG_T_Onsets", "ECG_T_Peaks")}
+    info.update({"ECG_R_Peaks": r, "ECG_T_Offsets": [r[0] + 30, r[1] + 30]})  # one short
+    clean = np.zeros(400)
+    clean[r] = 1.0
+    monkeypatch.setattr(nk, "ecg_process", lambda s, sampling_rate: (pd.DataFrame({"ECG_Clean": clean}), info))
+    out = dict(zip(NK_FEATURES, nk_lead(np.zeros(400), 100)))
+    assert out["HR_mean"] == pytest.approx(60) and out["R_amp"] == pytest.approx(1.0)
+    assert all(np.isnan(out[f]) for f in ("P_dur", "QRS_dur", "T_dur", "PR_int", "QT_int", "ST_int", "delineated"))
