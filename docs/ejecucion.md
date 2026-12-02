@@ -63,3 +63,26 @@ Medido en la T4 de Kaggle: PhonemeSpectra ~45 min por resample (~1.5× los autor
 ## AWS (extracción de tsfresh)
 
 Guía completa paso a paso en [aws_tsfresh.md](aws_tsfresh.md): instancia `c7a.8xlarge` que se configura sola con [`scripts/aws/tsfresh_user_data.sh`](../scripts/aws/tsfresh_user_data.sh), sube las features a S3 y se borra al terminar.
+
+## PTB-XL en Colab (Fase 3.3)
+
+Notebook: `notebooks/colab_ptbxl.ipynb`. Una unidad = (features, superclase, semilla): TabPFN ajustado con los folds 1–8, probabilidades para los folds 9 y 10 guardadas en `ptbxl/results/<features>/<superclase>/seed_<k>.{json,npz}`. Script: `scripts/run_ptbxl.py`; código: `src/ts2tabpfn/ptbxl_runner.py`.
+
+**Subida a Drive (una vez, desde la laptop).** En `MyDrive/ts2tabpfn/ptbxl/`:
+
+| Archivo local | Destino en Drive | Tamaño |
+|---|---|---|
+| `data/processed/ptbxl/ptbxl_labels.npz` | `ptbxl/ptbxl_labels.npz` | 0.6 MB |
+| `data/processed/ptbxl/features/{ecgfe,nk}_{100,500}hz.npz` | `ptbxl/features/` | 2 + 28 MB c/u |
+| `data/processed/ptbxl/features/c22_100hz.npz` | `ptbxl/features/` | 44 MB |
+| `data/processed/ptbxl/features/tsfresh_100hz.npz` | `ptbxl/features/` | 1.5 GB |
+| `data/processed/ptbxl/features/multirocket_100hz.npz` | `ptbxl/features/` | 4.0 GB |
+
+Las carpetas `*_parts_*` no se suben (son bloques intermedios). `ptbxl_labels.npz` se regenera con `python scripts/run_ptbxl.py --export-labels data/processed/ptbxl/ptbxl_100hz.npz`.
+
+**Orden:**
+1. Calibración: `FEATURE_SETS` = los 7, `SUPERCLASSES = ["NORM"]`, `SEEDS = "0"`. Da el tiempo y la VRAM por unidad de cada conjunto (columnas `fit_s`, `predict_s`, `peak_gpu_gb` del resumen). Si MultiROCKET no entra en la VRAM de la L4, se documenta y se consulta antes de reducir nada (plan 3.4).
+2. Corrida completa: 7 conjuntos × 5 superclases × 5 semillas = 175 unidades, repartidas entre 2 sesiones por `SUPERCLASSES` (p. ej. `["NORM", "MI", "STTC"]` y `["CD", "HYP"]`) o por `FEATURE_SETS`.
+3. Combinados (genérico + específico): se definen con los resultados individuales, p. ej. `"c22_100hz+nk_100hz"`.
+
+Referencia sin TabPFN (2 dic 2026, laptop, `HistGradientBoostingClassifier` por defecto, semilla 0, solo para validar el pipeline; no es un resultado): AUC macro en test ecgfe_100hz 0.743, nk_100hz 0.913, c22_100hz 0.880, ecgfe+nk 0.912. Del orden del benchmark de PTB-XL para superclases (Strodthoff et al. 2020: ~0.87 con features wavelet + red, ~0.93 con las mejores redes convolucionales), sin señales de leakage.
