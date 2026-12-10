@@ -63,3 +63,58 @@ Extracción: 134/134 sin NaN (AWS/Colab CPU; EigenWorms y MotorImagery por bloqu
 | tsfresh | 0.8477 | 0.8478 | 0.0000 | 30/66/38 | 0.691 |
 
 El experimento de clasificación (TSC) de TS2TabPFN queda reproducido completo: 3 extractores × 134 datasets × 30 resamples, sin diferencias significativas con los autores. El orden entre extractores también coincide con las tablas de los autores (MultiROCKET > tsfresh > catch22), y MultiROCKET es el mejor, como dice el paper (§5).
+
+## Fase 3: PTB-XL, extractores genéricos vs. específicos de ECG ✅ completo
+
+**Pregunta:** con TabPFN 2.5 fijo (misma configuración que la Fase 2), ¿qué features clasifican mejor las 5 superclases diagnósticas de PTB-XL?
+
+**Diseño** (decisiones #20–#31):
+- **Datos:** PTB-XL 1.0.3. Contexto de TabPFN: folds 1–8 (17 084 registros). Test: fold 10 (2 158). Sin pacientes compartidos entre folds.
+- **Modelo:** un TabPFN binario por superclase y 5 semillas.
+- **Métrica:** AUC macro en el fold 10, con IC 95 % por bootstrap pareado (1 000 remuestreos).
+- **Separación:** nada se ajusta con el fold 9 ni el 10.
+
+Archivos: [`ptbxl_auc_summary.csv`](../results/ptbxl_auc_summary.csv), [`ptbxl_auc_paired.csv`](../results/ptbxl_auc_paired.csv), [`ptbxl_auc.png`](../results/ptbxl_auc.png). Se generan con `python scripts/analyze_ptbxl.py`.
+
+![AUC macro en PTB-XL](../results/ptbxl_auc.png)
+
+| Conjunto | Tipo | Features | AUC macro test [IC 95 %] | AUC macro val | F1 macro test |
+|---|---|---|---|---|---|
+| catch22 + nk | combinado | 432 | **0.923** [0.916, 0.930] | 0.929 | 0.726 |
+| nk 500 Hz | específico | 168 | 0.921 [0.914, 0.929] | 0.929 | 0.724 |
+| nk 100 Hz | específico | 168 | 0.921 [0.914, 0.928] | 0.928 | 0.725 |
+| MultiROCKET + nk | combinado | 49 896 | 0.915 [0.908, 0.923] | 0.923 | 0.707 |
+| MultiROCKET | genérico | 49 728 | 0.915 [0.908, 0.923] | 0.922 | 0.702 |
+| tsfresh + nk | combinado | 9 492 | 0.914 [0.907, 0.922] | 0.921 | 0.703 |
+| tsfresh | genérico | 9 324 | 0.908 [0.901, 0.916] | 0.917 | 0.692 |
+| catch22 | genérico | 264 | 0.897 [0.889, 0.905] | 0.906 | 0.659 |
+| ECG_Feature_Extraction 100 Hz | específico | 12 | 0.755 [0.741, 0.770] | 0.766 | 0.378 |
+| ECG_Feature_Extraction 500 Hz | específico | 12 | 0.663 [0.648, 0.679] | 0.678 | 0.243 |
+
+La desviación entre semillas es ≤ 0.001 de AUC en todos los conjuntos. La incertidumbre la domina la muestra de test, no TabPFN.
+
+**Comparaciones pareadas** (diferencia de AUC macro, IC 95 %, p corregido por Holm):
+- **nk vs. genéricos:** nk 100 Hz supera a tsfresh (+0.013 [0.008, 0.017], p = 0.013) y a catch22 (+0.024, p = 0.013).
+  - Contra MultiROCKET la diferencia es +0.006 [0.002, 0.010], pero tras corregir por comparaciones múltiples queda en el límite (p = 0.06).
+  - Con 168 features interpretables, nk empata o supera a extractores con 50 a 300 veces más columnas.
+- **Combinar ayuda a los genéricos que no son MultiROCKET:**
+  - catch22 + nk mejora a catch22 en +0.026 (p = 0.013). No es distinto de nk solo (+0.002 [0.000, 0.004], p = 0.16).
+  - tsfresh + nk mejora a tsfresh en +0.006 (p = 0.013).
+  - MultiROCKET + nk no cambia respecto de MultiROCKET (+0.0005, p = 0.49). Una explicación posible, sin verificar: con ~50 000 columnas, las 168 de nk pesan poco en el submuestreo de features que hace TabPFN.
+- **Control de frecuencia:**
+  - nk es igual a 100 y a 500 Hz (+0.0006, p = 0.57).
+  - ECG_Feature_Extraction empeora a 500 Hz (−0.092, p = 0.013). Coincide con lo visto en 3.2: la banda que conserva su wavelet escala con la frecuencia, y a 500 Hz sus duraciones y amplitudes cambian por completo (#29).
+- **ECG_Feature_Extraction** (el repo nombrado en el proyecto) queda muy por debajo de todo lo demás. Son 12 features calculadas solo en V3 y aVF; algunas, como el segmento ST de ~8 ms o el eje calculado con la media de toda la señal, son poco fisiológicas.
+
+**Por superclase** (AUC de test, media de semillas): NORM y STTC son las más fáciles (~0.93–0.94 con los mejores conjuntos), y MI, CD y HYP rondan 0.90–0.92. El ranking entre conjuntos se mantiene en casi todas las clases.
+
+**Revisión de leakage:**
+- Las AUC están en el rango publicado para superclases de PTB-XL. Strodthoff et al. 2020 reportan ~0.87 con features wavelet + red y ~0.93 con las mejores redes convolucionales.
+- Validación y test dan valores parecidos (val ≈ test + 0.007 en todos los conjuntos).
+- La prueba `test_run_fits_on_train_only_saves_and_resumes` verifica que TabPFN nunca ve los folds 9 ni 10. La imputación de tsfresh y MultiROCKET se ajustaron solo con train (#24, #26).
+
+**Costo:**
+- **TabPFN:** ~1–17 min por unidad (`tabpfn_s_per_unit`). No es comparable entre conjuntos porque se mezclaron T4 y L4 (columna `gpus`).
+- **Extracción en la laptop:**
+  - catch22 19 min, MultiROCKET 13 min, nk 142 min (433 min a 500 Hz) y ECG_Feature_Extraction 36 min.
+  - tsfresh figura con 546 min, pero ~5 h de eso fue la laptop suspendida; el cómputo real fue ~2.9 h.
