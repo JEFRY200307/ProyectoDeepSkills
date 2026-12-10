@@ -130,7 +130,13 @@ def run_feature_set(
     evaluate = {name: split == name for name in EVAL_SPLITS}
     log(f"  {feature_set}: X {X.shape}, train {train.sum()}, loaded in {load_s:.0f}s")
 
+    ran = 0
     for superclass, seed in pending:
+        # Another session may have finished this unit since `pending` was built.
+        if is_done(unit_paths(results_dir, feature_set, superclass, seed)[0]):
+            log(f"  {feature_set} {superclass} seed {seed}: done by another session, skipping")
+            continue
+        ran += 1
         y = labels[superclass].to_numpy()
         _reset_peak_memory()
         classifier = make_classifier(seed)
@@ -160,7 +166,7 @@ def run_feature_set(
         write_json_atomic(json_path, record)  # last: the JSON marks the unit as done
         log(f"  {feature_set} {superclass} seed {seed}: test AUC {record['test_auc']:.4f} "
             f"val AUC {record['val_auc']:.4f} ({fit_s + predict_s:.0f}s, GPU {record['peak_gpu_gb']} GB)")
-    return len(pending)
+    return ran
 
 
 def collect_ptbxl_results(results_dir: str | Path) -> pd.DataFrame:

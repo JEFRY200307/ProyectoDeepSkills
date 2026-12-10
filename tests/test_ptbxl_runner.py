@@ -121,3 +121,32 @@ def test_run_fits_on_train_only_saves_and_resumes(ptbxl_like, tmp_path):
     assert run_feature_set("a_100hz+b_100hz", ["NORM", "MI"], [0, 1, 2], **kwargs) == 2
     table = collect_ptbxl_results(results)
     assert len(table) == 6 and set(table["seed"]) == {0, 1, 2}
+
+
+def test_unit_finished_by_another_session_is_skipped(ptbxl_like, tmp_path):
+    """Two sessions on the same feature set: a unit done meanwhile by the other one is not redone."""
+    labels, features, _ = ptbxl_like
+    results = tmp_path / "results"
+    kwargs = dict(labels=labels, features_dir=features, results_dir=results, log=lambda _: None)
+
+    class OtherSessionFinishesMI:
+        """While this session fits its first unit, another session completes (MI, seed 0)."""
+
+        def __init__(self, random_state):
+            self.inner = RecordingClassifier(random_state)
+
+        def fit(self, X, y):
+            if not unit_paths(results, "a_100hz", "MI", 0)[0].exists():
+                run_feature_set("a_100hz", ["MI"], [0], make_classifier=RecordingClassifier, **kwargs)
+            self.inner.fit(X, y)
+            self.classes_ = self.inner.classes_
+            return self
+
+        def predict_proba(self, X):
+            return self.inner.predict_proba(X)
+
+    RecordingClassifier.fitted_rows = []
+    ran = run_feature_set("a_100hz", ["NORM", "MI"], [0], make_classifier=OtherSessionFinishesMI, **kwargs)
+    assert ran == 1  # NORM here; MI was skipped because the other session finished it
+    assert len(RecordingClassifier.fitted_rows) == 2  # one fit in each session, none repeated
+    assert len(collect_ptbxl_results(results)) == 2
