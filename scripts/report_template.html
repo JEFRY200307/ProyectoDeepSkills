@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2TabPFN aplicado a ECG</title>
+<meta name="claude:search" content="Informe técnico de un proyecto de investigación: reproducción del método TS2TabPFN (extracción de features de series temporales más el modelo tabular TabPFN 2.5) y su extensión a electrocardiogramas de PTB-XL. Se lee como un artículo de revista, con tablas de resultados, diagramas de dispersión y un gráfico de AUC con intervalos de confianza.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical report read by a research advisor and a course reviewer
+   IDEA a journal article: one reading column, figures that break out wide, notes in the margin
+   PICTURE the PTB-XL result: macro AUC of every feature set with its 95% interval, drawn as rows
+   COLOUR white ground, ink #14110f, ultramarine #1d2bd8 for ECG-specific, cool grey and burnt orange
+   TYPE Spectral 500 for titles + Inter for text and numbers
+   LAYOUT laptop: 720px column, figures up to 1100px; phone: title, finding, figure, then sections */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--soft:light-dark(#5b5f6b,#a3a7b6);--rule:light-dark(#dfe1e8,#2a2d3d);--zone:light-dark(#f3f4fa,#151829);--blue:light-dark(#1d2bd8,#8d96ff);--grey:light-dark(#8a8f9c,#7d8294);--orange:light-dark(#c2410c,#f08a4b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(5vw,16px)}
+.col{max-width:720px}
+header{padding:clamp(32px,5vw,64px) 0 8px}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,50px)}
+h2{font-size:clamp(25px,3vw,32px);margin:56px 0 12px;padding-top:24px;border-top:2px solid var(--ink)}
+h3{font-size:20px;margin:28px 0 8px}
+p{margin:0 0 14px}
+.sub{color:var(--soft);font-size:17px;margin:12px 0 0}
+.lead{font-size:18.5px;margin:24px 0 0}
+.lead b{font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:28px 0}
+.kpi{background:var(--bg);padding:14px 16px}
+.kpi b{display:block;font:500 clamp(28px,3.4vw,36px)/1.1 Spectral,Georgia,serif;white-space:nowrap}
+.kpi span{font-size:13.5px;color:var(--soft);display:block;margin-top:4px}
+figure{margin:24px 0 8px}
+figcaption{font-size:13.5px;color:var(--soft);margin-top:10px;max-width:720px}
+.chart{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 0}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.2em;align-items:center;gap:12px;min-height:34px}
+.row .nm{font-size:14px;text-align:right}
+.row .v{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{position:relative;height:26px}
+.track .gl{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
+.track .ci{position:absolute;top:12px;height:3px;border-radius:2px}
+.track .dot{position:absolute;top:6px;width:15px;height:15px;margin-left:-7.5px;border:2px solid var(--bg);border-radius:50%}
+.track .dot.sq{border-radius:3px}
+.track .dot.dm{transform:rotate(45deg) scale(.9);border-radius:2px}
+.track .off{position:absolute;left:0;top:4px;font-size:13px;color:var(--soft);white-space:nowrap}
+.axis{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.2em;gap:12px}
+.axis .ticks{position:relative;height:20px;font-size:12.5px;color:var(--soft)}
+.axis .ticks span{position:absolute;transform:translateX(-50%)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13.5px;margin:4px 0 6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:18px 0}
+.flow div{flex:1 1 9em;background:var(--zone);padding:12px 14px;font-size:14px}
+.flow div b{display:block;font-weight:600;margin-bottom:2px}
+.flow .ar{flex:0 0 auto;background:none;padding:12px 0;align-self:center;color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:12px 0}
+th{font-weight:600;text-align:left;border-bottom:2px solid var(--ink);padding:7px 8px;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:7px 8px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.hi td{background:var(--zone)}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:24px}
+.trio h3{font-size:18px;margin:0 0 2px}
+.trio small{color:var(--soft);font-size:13.5px}
+.fig{position:relative;aspect-ratio:1;max-height:340px;margin-top:8px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12.5px Inter,sans-serif;fill:var(--soft)}
+ul{padding-left:1.2em;margin:0 0 14px}
+li{margin-bottom:6px}
+code{font-size:.9em;background:var(--zone);padding:1px 5px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--zone);padding:14px 16px;font-size:13.5px;line-height:1.5}
+pre code{background:none;padding:0}
+.toc{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;margin:20px 0 0}
+a{color:var(--blue)}
+footer{margin:64px 0 40px;padding-top:14px;border-top:1px solid var(--rule);font-size:13.5px;color:var(--soft)}
+@media(max-width:600px){.row,.axis{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 3.4em;gap:8px}.row .nm{font-size:12.5px}table{font-size:13px}th,td{padding:6px 4px}.flow .ar{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="col">
+<h1>TS2TabPFN aplicado a ECG</h1>
+<p class="sub">Reproducción de Merlin y Silva (arXiv:2608.04174) y extensión a PTB-XL con extractores específicos de ECG. Investigación con el ICMC-USP y proyecto final de AI for Engineers (DeepSkill).</p>
+<p class="lead" id="lead"></p>
+<nav class="toc"><a href="#metodo">Método</a><a href="#fase2">Reproducción</a><a href="#fase3">PTB-XL</a><a href="#costo">Costo</a><a href="#limites">Límites</a><a href="#reproducir">Reproducir</a></nav>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<figure>
+<div class="legend" id="legend"></div>
+<div class="chart" id="auc"></div>
+<figcaption id="auccap"></figcaption>
+</figure>
+
+<section class="col" id="metodo">
+<h2>Un solo modelo, distintas features</h2>
+<p>TS2TabPFN convierte cada serie temporal en una fila de features y clasifica esa tabla con TabPFN 2.5, un modelo tabular preentrenado que no se ajusta por dataset (paper §3). El clasificador queda fijo; lo único que cambia entre experimentos es el extractor.</p>
+<div class="flow"><div><b>Serie</b>UCR/UEA o ECG de 12 derivaciones</div><span class="ar">→</span><div><b>Extractor</b>catch22, tsfresh, MultiROCKET, NeuroKit2…</div><span class="ar">→</span><div><b>Tabla</b>una fila por serie</div><span class="ar">→</span><div><b>TabPFN 2.5</b>misma configuración en todo el proyecto</div></div>
+<p>Las versiones son las del <code>env.yaml</code> de los autores (Python 3.10, <code>tabpfn</code> 6.3.2, <code>aeon</code> 1.3.0, <code>tsfresh</code> 0.21.1), con semilla 0. Cada decisión que el paper no fija está registrada, con su fuente, en <code>docs/supuestos.md</code> (31 decisiones).</p>
+</section>
+
+<section id="fase2">
+<div class="col">
+<h2>La reproducción coincide con los autores en los 3 extractores</h2>
+<p>Se corrió el experimento de clasificación completo del paper: 3 extractores × 134 datasets × 30 resamples, con los mismos datos y el mismo protocolo (§4.2). Se compara la accuracy media por dataset contra las tablas publicadas por los autores con un test de Wilcoxon de rangos con signo.</p>
+<div class="scroll"><table id="t2"></table></div>
+<p>Además de las medias, coinciden resamples individuales: 68 % de los de catch22 y 65 % de los de tsfresh dan exactamente la misma accuracy. Con MultiROCKET son 25 %, porque los autores no fijan la semilla de sus kernels (decisión #11). Las diferencias mayores están en datasets con más de 10 clases, donde <code>ManyClassClassifier</code> reparte las clases al azar sin semilla en ambos códigos.</p>
+</div>
+<div class="trio" id="trio"></div>
+<p class="col" style="font-size:13.5px;color:var(--soft);margin-top:10px">Cada punto es un dataset: accuracy media de los autores (horizontal) contra la nuestra (vertical). Sobre la diagonal, coinciden.</p>
+</section>
+
+<section id="fase3">
+<div class="col">
+<h2>En PTB-XL, NeuroKit2 iguala o supera a los extractores genéricos</h2>
+<p>Con el pipeline reproducido se pasó a ECG. La pregunta fue: con TabPFN 2.5 fijo, ¿qué features clasifican mejor las 5 superclases diagnósticas de PTB-XL: genéricas, específicas de ECG o la combinación?</p>
+<ul id="design"></ul>
+<h3>Qué muestran las comparaciones pareadas</h3>
+<ul id="findings"></ul>
+</div>
+<div class="scroll"><table id="t3"></table></div>
+<div class="col">
+<p style="font-size:13.5px;color:var(--soft)">AUC de test por superclase, media de las 5 semillas. NORM: normal; MI: infarto de miocardio; STTC: cambios del ST/T; CD: trastornos de conducción; HYP: hipertrofia.</p>
+<h3>Comparaciones pareadas</h3>
+<p>Diferencia de AUC macro sobre los mismos registros de test, con IC 95 % y p bilateral corregido por Holm (decisión #31).</p>
+</div>
+<div class="scroll"><table id="tp"></table></div>
+<div class="col">
+<h3>Revisión de leakage</h3>
+<ul>
+<li>TabPFN se ajusta solo con los folds 1–8; una prueba automática verifica que nunca ve filas de los folds 9 o 10. La imputación de tsfresh y el <code>fit</code> de MultiROCKET usan solo train (decisiones #24 y #26).</li>
+<li>Ningún paciente aparece en más de un fold.</li>
+<li>Validación y test dan valores parecidos, y las AUC están en el rango publicado para superclases de PTB-XL (Strodthoff et al. 2020: ~0.87 con features wavelet y una red, ~0.93 con las mejores redes convolucionales).</li>
+</ul>
+</div>
+</section>
+
+<section class="col" id="costo">
+<h2>Costo</h2>
+<p>La Fase 2 usó 2 sesiones de Colab L4, Kaggle (T4) como apoyo y AWS para tsfresh. En PTB-XL, la extracción se hizo en una laptop de 16 hilos y TabPFN en Colab: 250 unidades (10 conjuntos × 5 superclases × 5 semillas).</p>
+<div class="scroll"><table id="tc"></table></div>
+<p style="font-size:13.5px;color:var(--soft)">El tiempo de TabPFN no es comparable entre filas: se mezclaron T4 y L4 (columna GPU). Los ~546 min de tsfresh incluyen ~5 h de laptop suspendida; el cómputo real fue ~2.9 h.</p>
+</section>
+
+<section class="col" id="limites">
+<h2>Límites</h2>
+<ul>
+<li>PTB-XL tiene un solo split oficial. La incertidumbre se mide con bootstrap sobre el fold 10 y 5 semillas de TabPFN, no con 30 resamples como en la Fase 2.</li>
+<li>MultiROCKET se extrajo una sola vez (<code>random_state = 0</code>); su variabilidad por kernels no está medida (decisión #26).</li>
+<li><code>ECG_Feature_Extraction</code> se portó sin cambiar su procesamiento. Algunas de sus features son poco fisiológicas (segmento ST de ~8 ms, eje con la media de toda la señal), y su wavelet conserva otra banda a 100 Hz que a 500 Hz (decisión #29).</li>
+<li>Por qué MultiROCKET + NeuroKit2 no mejora a MultiROCKET no está verificado. Una hipótesis: con ~50 000 columnas, las 168 de NeuroKit2 pesan poco en el submuestreo de features de TabPFN.</li>
+<li>Solo se usó PTB-XL. HUCA y CODE-15, previstos si alcanzaba el tiempo, quedan pendientes, igual que la regresión (TSER) del paper.</li>
+</ul>
+</section>
+
+<section class="col" id="reproducir">
+<h2>Reproducir</h2>
+<p>Código, pruebas (87) y decisiones en la rama <code>phase-1</code>. Guía completa en <code>docs/ejecucion.md</code>.</p>
+<pre><code>uv venv --python 3.10 .venv &amp;&amp; uv pip install -r requirements.txt
+python scripts/prepare_ptbxl.py --root data/raw/ptbxl/ptb-xl-1.0.3
+python scripts/extract_ptbxl_features.py --extractors c22 multirocket tsfresh ecgfe nk
+python scripts/run_ptbxl.py --labels … --features-dir … --results-dir …   # Colab, notebooks/colab_ptbxl.ipynb
+python scripts/analyze_ptbxl.py
+python scripts/build_report.py</code></pre>
+</section>
+
+<footer id="foot"></footer>
+</div>
+<script>
+{
+const D = __DATA__;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f3 = x => Number(x).toFixed(3);
+const sg = x => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(3);
+const pv = p => p < 0.001 ? "< 0.001" : Number(p).toFixed(3);
+const nf = n => Number(n).toLocaleString("es");
+const COLOR = {"específico": "var(--blue)", "genérico": "var(--grey)", "combinado": "var(--orange)"};
+const SHAPE = {"específico": "sq", "genérico": "", "combinado": "dm"};
+const P3 = D.phase3;
+const by = Object.fromEntries(P3.map(r => [r.feature_set, r]));
+const nk = by.nk_100hz, best = P3[0];
+const pair = (a, b) => D.paired.find(r => r.a === by[a].label && r.b === by[b].label);
+const name2 = {c22: "catch22", multirocket: "MultiROCKET", tsfresh: "tsfresh"};
+
+const mr = pair("multirocket_100hz", "nk_100hz"), ts = pair("tsfresh_100hz", "nk_100hz"), c2 = pair("c22_100hz+nk_100hz", "c22_100hz");
+document.getElementById("lead").innerHTML =
+  `<b>La reproducción del experimento de clasificación de TS2TabPFN coincide con los autores</b> en catch22, tsfresh y MultiROCKET (134 datasets × 30 resamples, sin diferencias significativas). ` +
+  `<b>En PTB-XL, NeuroKit2, con ${by.nk_100hz.n_features} features de ECG, logra AUC macro ${f3(nk.test_macro_auc)}</b>: supera a tsfresh y catch22, y empata o supera levemente a MultiROCKET, que usa ${nf(by.multirocket_100hz.n_features)}. ` +
+  `El mejor resultado es la combinación ${esc(best.label)} (${f3(best.test_macro_auc)}).`;
+
+const ps = D.phase2.map(r => Number(r.wilcoxon_p).toFixed(2)).join(" · ");
+document.getElementById("kpis").innerHTML = [
+  ["3 de 3", `extractores reproducidos, Wilcoxon p = ${ps}`],
+  [nf(D.phase2.length * 134 * 30), "resamples corridos y comparados con los autores"],
+  [f3(nk.test_macro_auc), `AUC macro de NeuroKit2 en PTB-XL, ${nk.n_features} features`],
+  [sg(c2.diff), "AUC que gana catch22 al sumarle NeuroKit2"],
+].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
+
+document.getElementById("legend").innerHTML = Object.entries(COLOR)
+  .map(([g, c]) => `<span><i style="background:${c};border-radius:${g === "genérico" ? "50%" : "2px"}"></i>${g}</span>`).join("");
+const LO = 0.885, HI = 0.935, pos = x => (x - LO) / (HI - LO) * 100;
+const ticks = [0.89, 0.90, 0.91, 0.92, 0.93];
+document.getElementById("auc").innerHTML = P3.map(r => {
+  const c = COLOR[r.group], inside = r.test_macro_auc >= LO;
+  const body = inside
+    ? ticks.map(t => `<span class="gl" style="left:${pos(t)}%"></span>`).join("") +
+      `<span class="ci" style="left:${pos(Math.max(r.ci_low, LO))}%;width:${pos(Math.min(r.ci_high, HI)) - pos(Math.max(r.ci_low, LO))}%;background:${c}"></span>` +
+      `<span class="dot ${SHAPE[r.group]}" style="left:${pos(r.test_macro_auc)}%;background:${c}"></span>`
+    : `<span class="off">◀ fuera de escala</span>`;
+  return `<div class="row"><span class="nm">${esc(r.label)}</span><span class="track">${body}</span><span class="v">${f3(r.test_macro_auc)}</span></div>`;
+}).join("") + `<div class="axis"><span></span><span class="ticks">${ticks.map(t => `<span style="left:${pos(t)}%">${t.toFixed(2)}</span>`).join("")}</span><span></span></div>`;
+document.getElementById("auccap").textContent =
+  `AUC macro de TabPFN 2.5 en el fold 10 de PTB-XL (${nf(D.ptbxl.test.records)} registros), media de 5 semillas, con IC 95 % por bootstrap pareado. Contexto: folds 1–8 (${nf(D.ptbxl.train.records)} registros). Eje recortado a ${LO}–${HI}.`;
+
+document.getElementById("t2").innerHTML =
+  `<thead><tr><th>Extractor</th><th class="n">Accuracy nuestra</th><th class="n">Autores</th><th class="n">Diferencia</th><th class="n">Gana / empata / pierde</th><th class="n">Wilcoxon p</th></tr></thead><tbody>` +
+  D.phase2.map(r => `<tr><td>${esc(name2[r.extractor])}</td><td class="n">${f3(r.mean_ours)}</td><td class="n">${f3(r.mean_authors)}</td><td class="n">${Number(r.mean_diff).toFixed(4)}</td><td class="n">${r.wins} / ${r.ties} / ${r.losses}</td><td class="n">${Number(r.wilcoxon_p).toFixed(3)}</td></tr>`).join("") + `</tbody>`;
+
+document.getElementById("trio").innerHTML = D.phase2.map(r =>
+  `<div><h3>${esc(name2[r.extractor])}</h3><small>diferencia media ${Number(r.mean_diff).toFixed(4)} · p = ${Number(r.wilcoxon_p).toFixed(2)}</small><div class="fig"><svg data-e="${esc(r.extractor)}" role="img" aria-label="Accuracy por dataset, ${esc(name2[r.extractor])}"></svg></div></div>`).join("");
+const draws = [...document.querySelectorAll("#trio svg")].map(s => () => {
+  const W = s.clientWidth, H = s.clientHeight, m = {l: 34, r: 8, t: 8, b: 26};
+  const pts = D.scatter[s.dataset.e], lo = 0.2;
+  const x = v => m.l + (v - lo) / (1 - lo) * (W - m.l - m.r), y = v => H - m.b - (v - lo) / (1 - lo) * (H - m.t - m.b);
+  const tk = W < 260 ? [0.2, 0.6, 1] : [0.2, 0.4, 0.6, 0.8, 1];
+  s.innerHTML = tk.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--rule)"/><line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/>` +
+      `<text x="${x(t)}" y="${H - m.b + 16}" text-anchor="middle">${t.toFixed(1)}</text><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(1)}</text>`).join("") +
+    `<line x1="${x(lo)}" y1="${y(lo)}" x2="${x(1)}" y2="${y(1)}" stroke="var(--ink)" stroke-width="1"/>` +
+    pts.map(([d, o, a]) => `<circle cx="${x(a)}" cy="${y(o)}" r="3.2" fill="var(--blue)" fill-opacity=".55"><title>${esc(d)}: nuestra ${o}, autores ${a}</title></circle>`).join("");
+});
+const ro = new ResizeObserver(() => draws.forEach(d => d()));
+document.querySelectorAll("#trio svg").forEach(s => ro.observe(s));
+
+const T = D.ptbxl;
+document.getElementById("design").innerHTML = [
+  `PTB-XL 1.0.3: ${nf(T.all.records)} ECG de 12 derivaciones y 10 s, de ${nf(T.all.patients)} pacientes, con al menos una superclase. Folds oficiales: 1–8 contexto de TabPFN (${nf(T.train.records)}), 9 validación (${nf(T.val.records)}), 10 test (${nf(T.test.records)}), sin pacientes compartidos.`,
+  `Tarea multi-etiqueta: un TabPFN binario por superclase (NORM, MI, STTC, CD, HYP), 5 semillas cada uno. Métrica: AUC macro en el fold 10, la del benchmark de PTB-XL.`,
+  `Genéricos (los de la Fase 2, sobre las 12 derivaciones a 100 Hz): catch22, tsfresh, MultiROCKET. Específicos: NeuroKit2 (delineación P-QRS-T por derivación, 168 features) y <code>ECG_Feature_Extraction</code> (12 features), a 100 y 500 Hz. Combinados: cada genérico + NeuroKit2.`,
+  `Señal cruda en mV, sin normalizar. Todo lo que se ajusta (imputación de tsfresh, kernels de MultiROCKET) usa solo los folds 1–8.`,
+].map(t => `<li>${t}</li>`).join("");
+
+const nk5 = pair("nk_500hz", "nk_100hz"), fe5 = pair("ecgfe_500hz", "ecgfe_100hz"), c22 = pair("c22_100hz", "nk_100hz");
+const mrc = pair("multirocket_100hz+nk_100hz", "multirocket_100hz"), tsc = pair("tsfresh_100hz+nk_100hz", "tsfresh_100hz"), cnk = pair("c22_100hz+nk_100hz", "nk_100hz");
+const d = r => `${sg(-r.diff)} [${f3(-r.ci_high)}, ${f3(-r.ci_low)}], p = ${pv(r.p_holm)}`;
+const e = r => `${sg(r.diff)} [${f3(r.ci_low)}, ${f3(r.ci_high)}], p = ${pv(r.p_holm)}`;
+document.getElementById("findings").innerHTML = [
+  `NeuroKit2 supera a tsfresh (${d(ts)}) y a catch22 (${d(c22)}). Frente a MultiROCKET gana ${d(mr)}: tras corregir por comparaciones múltiples queda en el límite, así que se reporta como empate o ventaja leve.`,
+  `Combinar ayuda a catch22 (${e(c2)}) y a tsfresh (${e(tsc)}), pero no a MultiROCKET (${e(mrc)}). catch22 + NeuroKit2 no es distinto de NeuroKit2 solo (${e(cnk)}).`,
+  `NeuroKit2 da lo mismo a 100 y a 500 Hz (${e(nk5)}; correlación de Spearman mediana entre frecuencias ${D.rho.nk}). <code>ECG_Feature_Extraction</code> empeora a 500 Hz (${e(fe5)}; Spearman mediana ${D.rho.ecgfe}): su wavelet conserva otra banda según la frecuencia.`,
+  `La variación entre las 5 semillas de TabPFN es ≤ ${f3(Math.max(...P3.map(r => r.seed_std)))} de AUC; la incertidumbre la domina la muestra de test.`,
+].map(t => `<li>${t}</li>`).join("");
+
+const cls = ["NORM", "MI", "STTC", "CD", "HYP"];
+document.getElementById("t3").innerHTML =
+  `<thead><tr><th>Conjunto</th><th>Tipo</th><th class="n">Features</th><th class="n">AUC macro [IC 95 %]</th><th class="n">Val</th><th class="n">F1</th>${cls.map(c => `<th class="n">${c}</th>`).join("")}</tr></thead><tbody>` +
+  P3.map(r => `<tr${r.feature_set === "nk_100hz" ? ' class="hi"' : ""}><td>${esc(r.label)}</td><td>${r.group}</td><td class="n">${nf(r.n_features)}</td><td class="n">${f3(r.test_macro_auc)} [${f3(r.ci_low)}, ${f3(r.ci_high)}]</td><td class="n">${f3(r.val_macro_auc)}</td><td class="n">${f3(r.test_macro_f1)}</td>${cls.map(c => `<td class="n">${f3(r["test_auc_" + c])}</td>`).join("")}</tr>`).join("") + `</tbody>`;
+
+document.getElementById("tp").innerHTML =
+  `<thead><tr><th>A</th><th>B</th><th class="n">A − B</th><th class="n">IC 95 %</th><th class="n">p (Holm)</th></tr></thead><tbody>` +
+  D.paired.map(r => `<tr><td>${esc(r.a)}</td><td>${esc(r.b)}</td><td class="n">${sg(r.diff)}</td><td class="n">[${f3(r.ci_low)}, ${f3(r.ci_high)}]</td><td class="n">${pv(r.p_holm)}</td></tr>`).join("") + `</tbody>`;
+
+document.getElementById("tc").innerHTML =
+  `<thead><tr><th>Conjunto</th><th class="n">Extracción (min)</th><th class="n">TabPFN por unidad (s)</th><th>GPU</th></tr></thead><tbody>` +
+  P3.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${Math.round(r.extraction_min)}</td><td class="n">${Math.round(r.tabpfn_s_per_unit)}</td><td>${esc(r.gpus)}</td></tr>`).join("") + `</tbody>`;
+
+document.getElementById("foot").textContent =
+  `Generado por scripts/build_report.py desde results/ en el commit ${D.commit}. Corridas de TabPFN en PTB-XL: commits ${D.run_commits.join(", ")}. Datos: PTB-XL 1.0.3 (PhysioNet) y los 134 datasets UCR/UEA de los autores.`;
+}
+</script>
+</body>
+</html>

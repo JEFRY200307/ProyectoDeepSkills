@@ -105,7 +105,7 @@ def main() -> None:
                     "analysis_commit": commit, "n_bootstrap": args.n_bootstrap})
         rows.append(row)
     summary = pd.DataFrame(rows).sort_values("test_macro_auc", ascending=False)
-    summary.to_csv(out / "ptbxl_auc_summary.csv", index=False, float_format="%.4f")
+    summary.to_csv(out / "ptbxl_auc_summary.csv", index=False, float_format="%.6f")
 
     point = summary.set_index("feature_set")["test_macro_auc"]
     pairs = [(fs, REFERENCE) for fs in point.index if fs != REFERENCE]
@@ -118,7 +118,7 @@ def main() -> None:
     from statsmodels.stats.multitest import multipletests
 
     paired["p_holm"] = multipletests(paired["p_value"], method="holm")[1]
-    paired.to_csv(out / "ptbxl_auc_paired.csv", index=False, float_format="%.4f")
+    paired.to_csv(out / "ptbxl_auc_paired.csv", index=False, float_format="%.6f")
 
     plot(summary, out / "ptbxl_auc.png", y.shape[1], args.n_bootstrap, commit)
     print(summary[["feature_set", "test_macro_auc", "ci_low", "ci_high", "seed_std", "val_macro_auc"]]

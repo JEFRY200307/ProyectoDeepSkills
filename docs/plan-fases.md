@@ -49,12 +49,12 @@ Pregunta: con TabPFN 2.5 fijo, ¿qué clasifica mejor las superclases de PTB-XL:
 - **Verificación:** prueba por cada función nueva, sin pacientes compartidos, nada ajustado con el fold 10, revisar leakage si algo da demasiado bien. Resultados en `results/` (CSV + gráfico + commit).
 - Nota: `references/ECG_Feature_Extraction/PTB-XL-ML.ipynb` no es un baseline válido (tarea binaria con `train_test_split` aleatorio, sin `strat_fold` ni separación por paciente).
 
-## Fase 4: Comparación y reporte
+## Fase 4: Comparación y reporte ✅ (11 dic 2026)
 
-- Genérico vs. específico vs. combinado: accuracy/AUC, tiempo de extracción, interpretabilidad.
-- Repetir en HUCA y CODE-15 si el tiempo alcanza.
-- `report.html` en la raíz y README actualizado.
-- Entrega: enlace a Diego (USP) y respuesta al correo de DeepSkill para el certificado.
+- **Reporte:** `report.html` en la raíz, generado por `scripts/build_report.py` desde los CSV de `results/` (plantilla `scripts/report_template.html`, ninguna cifra escrita a mano). Cubre la reproducción (Fase 2), PTB-XL genérico vs. específico vs. combinado (AUC, IC, comparaciones pareadas, control 100 vs. 500 Hz, revisión de leakage), costo de extracción y de TabPFN, y límites.
+- README actualizado.
+- Pendiente de la entrega (lo hace el usuario): enlace a Diego (USP) y respuesta al correo de DeepSkill para el certificado.
+- HUCA y CODE-15 no se corrieron (quedan como trabajo futuro).
 
 ## Fuera de alcance (por ahora)
 

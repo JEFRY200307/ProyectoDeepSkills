@@ -14,10 +14,16 @@ Este proyecto sirve a dos fines:
 | 0 | Base del proyecto: estructura, papers, contexto, datasets documentados | ✅ Hecha |
 | 1 | Lectura del paper y del código de referencia, entorno, pipeline reanudable y calibración en Colab | ✅ Hecha |
 | 2 | Reproducir el experimento de clasificación completo: 3 extractores × 134 datasets × 30 resamples | ✅ Hecha ([resultados](docs/resultados.md)) |
-| 3 | Pipeline de ECG: PTB-XL + extractores específicos | Pendiente |
-| 4 | Comparación genérico vs. específico + reporte | Pendiente |
+| 3 | Pipeline de ECG: PTB-XL + extractores específicos | ✅ Hecha ([resultados](docs/resultados.md#fase-3-ptb-xl-extractores-genéricos-vs-específicos-de-ecg--completo)) |
+| 4 | Comparación genérico vs. específico + reporte | ✅ Hecha ([report.html](report.html)) |
 
 Detalle en [docs/plan-fases.md](docs/plan-fases.md).
+
+## Resultados
+
+- **Reproducción (Fase 2):** con catch22, tsfresh y MultiROCKET, las accuracies medias sobre 134 datasets × 30 resamples coinciden con las tablas de los autores (diferencias ≤ 0.0001, Wilcoxon p = 0.22 / 0.69 / 0.54).
+- **PTB-XL (Fase 3):** NeuroKit2 (168 features de ECG) logra AUC macro 0.921 en el fold 10. Supera a tsfresh (0.908) y catch22 (0.897), y empata o supera levemente a MultiROCKET (0.915, 49 728 features). Lo mejor es catch22 + NeuroKit2 (0.923).
+- Informe completo: [`report.html`](report.html), que se regenera con `python scripts/build_report.py`. Tablas y gráficos en [`results/`](results/).
 
 ## Estructura
 

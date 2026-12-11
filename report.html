@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TS2TabPFN aplicado a ECG</title>
+<meta name="claude:search" content="Informe técnico de un proyecto de investigación: reproducción del método TS2TabPFN (extracción de features de series temporales más el modelo tabular TabPFN 2.5) y su extensión a electrocardiogramas de PTB-XL. Se lee como un artículo de revista, con tablas de resultados, diagramas de dispersión y un gráfico de AUC con intervalos de confianza.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical report read by a research advisor and a course reviewer
+   IDEA a journal article: one reading column, figures that break out wide, notes in the margin
+   PICTURE the PTB-XL result: macro AUC of every feature set with its 95% interval, drawn as rows
+   COLOUR white ground, ink #14110f, ultramarine #1d2bd8 for ECG-specific, cool grey and burnt orange
+   TYPE Spectral 500 for titles + Inter for text and numbers
+   LAYOUT laptop: 720px column, figures up to 1100px; phone: title, finding, figure, then sections */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--soft:light-dark(#5b5f6b,#a3a7b6);--rule:light-dark(#dfe1e8,#2a2d3d);--zone:light-dark(#f3f4fa,#151829);--blue:light-dark(#1d2bd8,#8d96ff);--grey:light-dark(#8a8f9c,#7d8294);--orange:light-dark(#c2410c,#f08a4b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(5vw,16px)}
+.col{max-width:720px}
+header{padding:clamp(32px,5vw,64px) 0 8px}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,50px)}
+h2{font-size:clamp(25px,3vw,32px);margin:56px 0 12px;padding-top:24px;border-top:2px solid var(--ink)}
+h3{font-size:20px;margin:28px 0 8px}
+p{margin:0 0 14px}
+.sub{color:var(--soft);font-size:17px;margin:12px 0 0}
+.lead{font-size:18.5px;margin:24px 0 0}
+.lead b{font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:28px 0}
+.kpi{background:var(--bg);padding:14px 16px}
+.kpi b{display:block;font:500 clamp(28px,3.4vw,36px)/1.1 Spectral,Georgia,serif;white-space:nowrap}
+.kpi span{font-size:13.5px;color:var(--soft);display:block;margin-top:4px}
+figure{margin:24px 0 8px}
+figcaption{font-size:13.5px;color:var(--soft);margin-top:10px;max-width:720px}
+.chart{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 0}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.2em;align-items:center;gap:12px;min-height:34px}
+.row .nm{font-size:14px;text-align:right}
+.row .v{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{position:relative;height:26px}
+.track .gl{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
+.track .ci{position:absolute;top:12px;height:3px;border-radius:2px}
+.track .dot{position:absolute;top:6px;width:15px;height:15px;margin-left:-7.5px;border:2px solid var(--bg);border-radius:50%}
+.track .dot.sq{border-radius:3px}
+.track .dot.dm{transform:rotate(45deg) scale(.9);border-radius:2px}
+.track .off{position:absolute;left:0;top:4px;font-size:13px;color:var(--soft);white-space:nowrap}
+.axis{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.2em;gap:12px}
+.axis .ticks{position:relative;height:20px;font-size:12.5px;color:var(--soft)}
+.axis .ticks span{position:absolute;transform:translateX(-50%)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13.5px;margin:4px 0 6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:18px 0}
+.flow div{flex:1 1 9em;background:var(--zone);padding:12px 14px;font-size:14px}
+.flow div b{display:block;font-weight:600;margin-bottom:2px}
+.flow .ar{flex:0 0 auto;background:none;padding:12px 0;align-self:center;color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:12px 0}
+th{font-weight:600;text-align:left;border-bottom:2px solid var(--ink);padding:7px 8px;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:7px 8px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.hi td{background:var(--zone)}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:24px}
+.trio h3{font-size:18px;margin:0 0 2px}
+.trio small{color:var(--soft);font-size:13.5px}
+.fig{position:relative;aspect-ratio:1;max-height:340px;margin-top:8px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12.5px Inter,sans-serif;fill:var(--soft)}
+ul{padding-left:1.2em;margin:0 0 14px}
+li{margin-bottom:6px}
+code{font-size:.9em;background:var(--zone);padding:1px 5px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--zone);padding:14px 16px;font-size:13.5px;line-height:1.5}
+pre code{background:none;padding:0}
+.toc{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;margin:20px 0 0}
+a{color:var(--blue)}
+footer{margin:64px 0 40px;padding-top:14px;border-top:1px solid var(--rule);font-size:13.5px;color:var(--soft)}
+@media(max-width:600px){.row,.axis{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 3.4em;gap:8px}.row .nm{font-size:12.5px}table{font-size:13px}th,td{padding:6px 4px}.flow .ar{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="col">
+<h1>TS2TabPFN aplicado a ECG</h1>
+<p class="sub">Reproducción de Merlin y Silva (arXiv:2608.04174) y extensión a PTB-XL con extractores específicos de ECG. Investigación con el ICMC-USP y proyecto final de AI for Engineers (DeepSkill).</p>
+<p class="lead" id="lead"></p>
+<nav class="toc"><a href="#metodo">Método</a><a href="#fase2">Reproducción</a><a href="#fase3">PTB-XL</a><a href="#costo">Costo</a><a href="#limites">Límites</a><a href="#reproducir">Reproducir</a></nav>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<figure>
+<div class="legend" id="legend"></div>
+<div class="chart" id="auc"></div>
+<figcaption id="auccap"></figcaption>
+</figure>
+
+<section class="col" id="metodo">
+<h2>Un solo modelo, distintas features</h2>
+<p>TS2TabPFN convierte cada serie temporal en una fila de features y clasifica esa tabla con TabPFN 2.5, un modelo tabular preentrenado que no se ajusta por dataset (paper §3). El clasificador queda fijo; lo único que cambia entre experimentos es el extractor.</p>
+<div class="flow"><div><b>Serie</b>UCR/UEA o ECG de 12 derivaciones</div><span class="ar">→</span><div><b>Extractor</b>catch22, tsfresh, MultiROCKET, NeuroKit2…</div><span class="ar">→</span><div><b>Tabla</b>una fila por serie</div><span class="ar">→</span><div><b>TabPFN 2.5</b>misma configuración en todo el proyecto</div></div>
+<p>Las versiones son las del <code>env.yaml</code> de los autores (Python 3.10, <code>tabpfn</code> 6.3.2, <code>aeon</code> 1.3.0, <code>tsfresh</code> 0.21.1), con semilla 0. Cada decisión que el paper no fija está registrada, con su fuente, en <code>docs/supuestos.md</code> (31 decisiones).</p>
+</section>
+
+<section id="fase2">
+<div class="col">
+<h2>La reproducción coincide con los autores en los 3 extractores</h2>
+<p>Se corrió el experimento de clasificación completo del paper: 3 extractores × 134 datasets × 30 resamples, con los mismos datos y el mismo protocolo (§4.2). Se compara la accuracy media por dataset contra las tablas publicadas por los autores con un test de Wilcoxon de rangos con signo.</p>
+<div class="scroll"><table id="t2"></table></div>
+<p>Además de las medias, coinciden resamples individuales: 68 % de los de catch22 y 65 % de los de tsfresh dan exactamente la misma accuracy. Con MultiROCKET son 25 %, porque los autores no fijan la semilla de sus kernels (decisión #11). Las diferencias mayores están en datasets con más de 10 clases, donde <code>ManyClassClassifier</code> reparte las clases al azar sin semilla en ambos códigos.</p>
+</div>
+<div class="trio" id="trio"></div>
+<p class="col" style="font-size:13.5px;color:var(--soft);margin-top:10px">Cada punto es un dataset: accuracy media de los autores (horizontal) contra la nuestra (vertical). Sobre la diagonal, coinciden.</p>
+</section>
+
+<section id="fase3">
+<div class="col">
+<h2>En PTB-XL, NeuroKit2 iguala o supera a los extractores genéricos</h2>
+<p>Con el pipeline reproducido se pasó a ECG. La pregunta fue: con TabPFN 2.5 fijo, ¿qué features clasifican mejor las 5 superclases diagnósticas de PTB-XL: genéricas, específicas de ECG o la combinación?</p>
+<ul id="design"></ul>
+<h3>Qué muestran las comparaciones pareadas</h3>
+<ul id="findings"></ul>
+</div>
+<div class="scroll"><table id="t3"></table></div>
+<div class="col">
+<p style="font-size:13.5px;color:var(--soft)">AUC de test por superclase, media de las 5 semillas. NORM: normal; MI: infarto de miocardio; STTC: cambios del ST/T; CD: trastornos de conducción; HYP: hipertrofia.</p>
+<h3>Comparaciones pareadas</h3>
+<p>Diferencia de AUC macro sobre los mismos registros de test, con IC 95 % y p bilateral corregido por Holm (decisión #31).</p>
+</div>
+<div class="scroll"><table id="tp"></table></div>
+<div class="col">
+<h3>Revisión de leakage</h3>
+<ul>
+<li>TabPFN se ajusta solo con los folds 1–8; una prueba automática verifica que nunca ve filas de los folds 9 o 10. La imputación de tsfresh y el <code>fit</code> de MultiROCKET usan solo train (decisiones #24 y #26).</li>
+<li>Ningún paciente aparece en más de un fold.</li>
+<li>Validación y test dan valores parecidos, y las AUC están en el rango publicado para superclases de PTB-XL (Strodthoff et al. 2020: ~0.87 con features wavelet y una red, ~0.93 con las mejores redes convolucionales).</li>
+</ul>
+</div>
+</section>
+
+<section class="col" id="costo">
+<h2>Costo</h2>
+<p>La Fase 2 usó 2 sesiones de Colab L4, Kaggle (T4) como apoyo y AWS para tsfresh. En PTB-XL, la extracción se hizo en una laptop de 16 hilos y TabPFN en Colab: 250 unidades (10 conjuntos × 5 superclases × 5 semillas).</p>
+<div class="scroll"><table id="tc"></table></div>
+<p style="font-size:13.5px;color:var(--soft)">El tiempo de TabPFN no es comparable entre filas: se mezclaron T4 y L4 (columna GPU). Los ~546 min de tsfresh incluyen ~5 h de laptop suspendida; el cómputo real fue ~2.9 h.</p>
+</section>
+
+<section class="col" id="limites">
+<h2>Límites</h2>
+<ul>
+<li>PTB-XL tiene un solo split oficial. La incertidumbre se mide con bootstrap sobre el fold 10 y 5 semillas de TabPFN, no con 30 resamples como en la Fase 2.</li>
+<li>MultiROCKET se extrajo una sola vez (<code>random_state = 0</code>); su variabilidad por kernels no está medida (decisión #26).</li>
+<li><code>ECG_Feature_Extraction</code> se portó sin cambiar su procesamiento. Algunas de sus features son poco fisiológicas (segmento ST de ~8 ms, eje con la media de toda la señal), y su wavelet conserva otra banda a 100 Hz que a 500 Hz (decisión #29).</li>
+<li>Por qué MultiROCKET + NeuroKit2 no mejora a MultiROCKET no está verificado. Una hipótesis: con ~50 000 columnas, las 168 de NeuroKit2 pesan poco en el submuestreo de features de TabPFN.</li>
+<li>Solo se usó PTB-XL. HUCA y CODE-15, previstos si alcanzaba el tiempo, quedan pendientes, igual que la regresión (TSER) del paper.</li>
+</ul>
+</section>
+
+<section class="col" id="reproducir">
+<h2>Reproducir</h2>
+<p>Código, pruebas (87) y decisiones en la rama <code>phase-1</code>. Guía completa en <code>docs/ejecucion.md</code>.</p>
+<pre><code>uv venv --python 3.10 .venv &amp;&amp; uv pip install -r requirements.txt
+python scripts/prepare_ptbxl.py --root data/raw/ptbxl/ptb-xl-1.0.3
+python scripts/extract_ptbxl_features.py --extractors c22 multirocket tsfresh ecgfe nk
+python scripts/run_ptbxl.py --labels … --features-dir … --results-dir …   # Colab, notebooks/colab_ptbxl.ipynb
+python scripts/analyze_ptbxl.py
+python scripts/build_report.py</code></pre>
+</section>
+
+<footer id="foot"></footer>
+</div>
+<script>
+{
+const D = {"phase2": [{"extractor": "c22", "n_datasets": 134, "mean_ours": 0.7992, "mean_authors": 0.7993, "mean_diff": -0.0001, "max_abs_diff": 0.0168, "wins": 32, "ties": 60, "losses": 42, "wilcoxon_p": 0.2214, "commit": "23acc95"}, {"extractor": "multirocket", "n_datasets": 134, "mean_ours": 0.8632, "mean_authors": 0.8632, "mean_diff": 0.0001, "max_abs_diff": 0.0165, "wins": 60, "ties": 24, "losses": 50, "wilcoxon_p": 0.5429, "commit": "23acc95"}, {"extractor": "tsfresh", "n_datasets": 134, "mean_ours": 0.8477, "mean_authors": 0.8478, "mean_diff": -0.0, "max_abs_diff": 0.0167, "wins": 30, "ties": 66, "losses": 38, "wilcoxon_p": 0.6912, "commit": "23acc95"}], "scatter": {"c22": [["ACSF1", 0.779, 0.779], ["Adiac", 0.758, 0.7558], ["ArrowHead", 0.7644, 0.7646], ["ArticularyWordRecognition", 0.9873, 0.987], ["AtrialFibrillation", 0.2556, 0.2556], ["BME", 0.9384, 0.9382], ["BasicMotions", 1.0, 1.0], ["Beef", 0.4722, 0.4711], ["BeetleFly", 0.8517, 0.8517], ["BirdChicken", 0.8683, 0.87], ["CBF", 0.9774, 0.9775], ["Car", 0.7706, 0.77], ["Chinatown", 0.9132, 0.9128], ["ChlorineConcentration", 0.5993, 0.5991], ["CinCECGTorso", 0.8547, 0.8546], ["Coffee", 0.9607, 0.9607], ["Computers", 0.8223, 0.8209], ["Cricket", 0.9931, 0.9935], ["CricketX", 0.6613, 0.6613], ["CricketY", 0.658, 0.6579], ["CricketZ", 0.684, 0.6848], ["DiatomSizeReduction", 0.967, 0.967], ["DistalPhalanxOutlineAgeGroup", 0.7794, 0.7799], ["DistalPhalanxOutlineCorrect", 0.8283, 0.8286], ["DistalPhalanxTW", 0.7048, 0.7048], ["ECG200", 0.8093, 0.8097], ["ECG5000", 0.9387, 0.9387], ["ECGFiveDays", 0.9213, 0.9213], ["EOGHorizontalSignal", 0.7604, 0.7633], ["EOGVerticalSignal", 0.7055, 0.7092], ["ERing", 0.8967, 0.8965], ["Earthquakes", 0.748, 0.748], ["EigenWorms", 0.931, 0.931], ["ElectricDevices", 0.8971, 0.8971], ["Epilepsy", 0.9942, 0.9942], ["EthanolConcentration", 0.4384, 0.4368], ["EthanolLevel", 0.5135, 0.5135], ["FaceAll", 0.8741, 0.8729], ["FaceFour", 0.7197, 0.7197], ["FacesUCR", 0.7726, 0.7717], ["FiftyWords", 0.6562, 0.6577], ["FingerMovements", 0.5523, 0.5537], ["Fish", 0.8634, 0.8634], ["FordA", 0.9258, 0.9259], ["FordB", 0.8923, 0.8924], ["FreezerRegularTrain", 0.9984, 0.9984], ["FreezerSmallTrain", 0.9945, 0.9945], ["Fungi", 0.8181, 0.8349], ["GunPoint", 0.9776, 0.9773], ["GunPointAgeSpan", 0.9762, 0.9764], ["GunPointMaleVersusFemale", 0.9988, 0.9988], ["GunPointOldVersusYoung", 1.0, 1.0], ["Ham", 0.7216, 0.721], ["HandMovementDirection", 0.2793, 0.2815], ["HandOutlines", 0.9027, 0.9024], ["Handwriting", 0.2846, 0.2825], ["Haptics", 0.4683, 0.4687], ["Heartbeat", 0.76, 0.7615], ["Herring", 0.576, 0.5766], ["HouseTwenty", 0.9571, 0.9571], ["InlineSkate", 0.5335, 0.5332], ["InsectEPGRegularTrain", 1.0, 1.0], ["InsectEPGSmallTrain", 1.0, 1.0], ["InsectWingbeatSound", 0.5951, 0.5956], ["ItalyPowerDemand", 0.914, 0.914], ["LSST", 0.7197, 0.7201], ["LargeKitchenAppliances", 0.9296, 0.9295], ["Libras", 0.9265, 0.927], ["Lightning2", 0.7645, 0.7639], ["Lightning7", 0.6813, 0.6822], ["Mallat", 0.9314, 0.9314], ["Meat", 0.8967, 0.8967], ["MedicalImages", 0.7962, 0.7962], ["MiddlePhalanxOutlineAgeGroup", 0.731, 0.732], ["MiddlePhalanxOutlineCorrect", 0.7986, 0.7984], ["MiddlePhalanxTW", 0.5797, 0.5794], ["MixedShapesRegularTrain", 0.9399, 0.9399], ["MixedShapesSmallTrain", 0.8889, 0.8888], ["MoteStrain", 0.8419, 0.842], ["MotorImagery", 0.5163, 0.518], ["NATOPS", 0.9448, 0.9448], ["NonInvasiveFetalECGThorax1", 0.8914, 0.8912], ["NonInvasiveFetalECGThorax2", 0.9106, 0.9112], ["OSULeaf", 0.8282, 0.8284], ["OliveOil", 0.7722, 0.7722], ["PhalangesOutlinesCorrect", 0.8233, 0.8233], ["Phoneme", 0.3106, 0.3114], ["PhonemeSpectra", 0.2766, 0.2774], ["PigAirwayPressure", 0.4304, 0.4309], ["PigArtPressure", 0.8131, 0.8141], ["PigCVP", 0.451, 0.4401], ["Plane", 0.9889, 0.9889], ["PowerCons", 0.953, 0.953], ["ProximalPhalanxOutlineAgeGroup", 0.8517, 0.8517], ["ProximalPhalanxOutlineCorrect", 0.8572, 0.8573], ["ProximalPhalanxTW", 0.7945, 0.7943], ["RacketSports", 0.8836, 0.884], ["RefrigerationDevices", 0.746, 0.746], ["Rock", 0.7367, 0.7353], ["ScreenType", 0.6409, 0.6411], ["SelfRegulationSCP1", 0.8688, 0.8689], ["SelfRegulationSCP2", 0.5019, 0.5009], ["SemgHandGenderCh2", 0.9586, 0.9586], ["SemgHandMovementCh2", 0.8589, 0.8589], ["SemgHandSubjectCh2", 0.9367, 0.9365], ["ShapeletSim", 1.0, 1.0], ["ShapesAll", 0.8248, 0.8274], ["SmallKitchenAppliances", 0.8294, 0.8295], ["SmoothSubspace", 0.8856, 0.8851], ["SonyAIBORobotSurface1", 0.9098, 0.9098], ["SonyAIBORobotSurface2", 0.9037, 0.9037], ["StandWalkJump", 0.3689, 0.3689], ["StarLightCurves", 0.9788, 0.9788], ["Strawberry", 0.9522, 0.9522], ["SwedishLeaf", 0.9271, 0.9275], ["Symbols", 0.9526, 0.9527], ["SyntheticControl", 0.9837, 0.9837], ["ToeSegmentation1", 0.8659, 0.8662], ["ToeSegmentation2", 0.8418, 0.8421], ["Trace", 1.0, 1.0], ["TwoLeadECG", 0.8986, 0.8986], ["TwoPatterns", 0.8993, 0.8993], ["UMD", 0.8618, 0.8618], ["UWaveGestureLibrary", 0.9064, 0.9064], ["UWaveGestureLibraryAll", 0.87, 0.8701], ["UWaveGestureLibraryX", 0.8034, 0.8033], ["UWaveGestureLibraryY", 0.7273, 0.7272], ["UWaveGestureLibraryZ", 0.7425, 0.7425], ["Wafer", 0.9991, 0.9991], ["Wine", 0.8228, 0.821], ["WordSynonyms", 0.5925, 0.5934], ["Worms", 0.7463, 0.7459], ["WormsTwoClass", 0.7866, 0.7861], ["Yoga", 0.826, 0.8259]], "multirocket": [["ACSF1", 0.8683, 0.8697], ["Adiac", 0.8311, 0.835], ["ArrowHead", 0.8783, 0.8728], ["ArticularyWordRecognition", 0.9921, 0.9907], ["AtrialFibrillation", 0.2644, 0.2578], ["BME", 1.0, 1.0], ["BasicMotions", 1.0, 1.0], ["Beef", 0.7567, 0.7567], ["BeetleFly", 0.8983, 0.91], ["BirdChicken", 0.9233, 0.925], ["CBF", 0.999, 0.999], ["Car", 0.9289, 0.9222], ["Chinatown", 0.9679, 0.9674], ["ChlorineConcentration", 0.7386, 0.7353], ["CinCECGTorso", 0.9807, 0.9808], ["Coffee", 0.9988, 0.9988], ["Computers", 0.8911, 0.8895], ["Cricket", 1.0, 1.0], ["CricketX", 0.8383, 0.8326], ["CricketY", 0.8472, 0.8469], ["CricketZ", 0.8479, 0.8488], ["DiatomSizeReduction", 0.9563, 0.9522], ["DistalPhalanxOutlineAgeGroup", 0.7988, 0.7952], ["DistalPhalanxOutlineCorrect", 0.8478, 0.8448], ["DistalPhalanxTW", 0.7177, 0.7237], ["ECG200", 0.902, 0.9073], ["ECG5000", 0.9468, 0.9475], ["ECGFiveDays", 0.9925, 0.9913], ["EOGHorizontalSignal", 0.888, 0.8895], ["EOGVerticalSignal", 0.8459, 0.8473], ["ERing", 0.9746, 0.9756], ["Earthquakes", 0.7432, 0.7369], ["EigenWorms", 0.9473, 0.9494], ["ElectricDevices", 0.9131, 0.913], ["Epilepsy", 0.9952, 0.9944], ["EthanolConcentration", 0.6669, 0.6687], ["EthanolLevel", 0.854, 0.8562], ["FaceAll", 0.9778, 0.9779], ["FaceFour", 0.908, 0.9091], ["FacesUCR", 0.9575, 0.9577], ["FiftyWords", 0.803, 0.8025], ["FingerMovements", 0.5563, 0.5613], ["Fish", 0.9815, 0.983], ["FordA", 0.9583, 0.9584], ["FordB", 0.9376, 0.937], ["FreezerRegularTrain", 0.9993, 0.9992], ["FreezerSmallTrain", 0.9912, 0.9919], ["Fungi", 0.9927, 0.993], ["GunPoint", 0.9949, 0.9938], ["GunPointAgeSpan", 0.9951, 0.9953], ["GunPointMaleVersusFemale", 1.0, 0.9999], ["GunPointOldVersusYoung", 1.0, 1.0], ["Ham", 0.8308, 0.8343], ["HandMovementDirection", 0.3532, 0.3486], ["HandOutlines", 0.9547, 0.9544], ["Handwriting", 0.3978, 0.3987], ["Haptics", 0.5553, 0.5553], ["Heartbeat", 0.7567, 0.7597], ["Herring", 0.6385, 0.6234], ["HouseTwenty", 0.972, 0.9717], ["InlineSkate", 0.6532, 0.6475], ["InsectEPGRegularTrain", 1.0, 1.0], ["InsectEPGSmallTrain", 1.0, 1.0], ["InsectWingbeatSound", 0.6672, 0.6684], ["ItalyPowerDemand", 0.9633, 0.9641], ["LSST", 0.6979, 0.6951], ["LargeKitchenAppliances", 0.9505, 0.9489], ["Libras", 0.9435, 0.9417], ["Lightning2", 0.7902, 0.7874], ["Lightning7", 0.8178, 0.8078], ["Mallat", 0.9756, 0.9753], ["Meat", 0.9917, 0.9883], ["MedicalImages", 0.8254, 0.8278], ["MiddlePhalanxOutlineAgeGroup", 0.661, 0.6513], ["MiddlePhalanxOutlineCorrect", 0.8567, 0.8558], ["MiddlePhalanxTW", 0.5723, 0.5751], ["MixedShapesRegularTrain", 0.9851, 0.9852], ["MixedShapesSmallTrain", 0.9593, 0.9586], ["MoteStrain", 0.9049, 0.9039], ["MotorImagery", 0.516, 0.5197], ["NATOPS", 0.8994, 0.8935], ["NonInvasiveFetalECGThorax1", 0.9653, 0.9661], ["NonInvasiveFetalECGThorax2", 0.9704, 0.9704], ["OSULeaf", 0.9725, 0.9745], ["OliveOil", 0.8989, 0.9056], ["PhalangesOutlinesCorrect", 0.8652, 0.8643], ["Phoneme", 0.3554, 0.354], ["PhonemeSpectra", 0.3015, 0.2972], ["PigAirwayPressure", 0.4681, 0.4808], ["PigArtPressure", 0.9074, 0.9064], ["PigCVP", 0.6127, 0.6263], ["Plane", 1.0, 0.9997], ["PowerCons", 0.9822, 0.9843], ["ProximalPhalanxOutlineAgeGroup", 0.8429, 0.846], ["ProximalPhalanxOutlineCorrect", 0.9064, 0.91], ["ProximalPhalanxTW", 0.8122, 0.8091], ["RacketSports", 0.8976, 0.9015], ["RefrigerationDevices", 0.8004, 0.8003], ["Rock", 0.8293, 0.828], ["ScreenType", 0.7257, 0.7248], ["SelfRegulationSCP1", 0.9111, 0.9109], ["SelfRegulationSCP2", 0.5015, 0.518], ["SemgHandGenderCh2", 0.9689, 0.9687], ["SemgHandMovementCh2", 0.9276, 0.9264], ["SemgHandSubjectCh2", 0.9683, 0.969], ["ShapeletSim", 1.0, 1.0], ["ShapesAll", 0.9162, 0.9183], ["SmallKitchenAppliances", 0.8538, 0.8496], ["SmoothSubspace", 0.9847, 0.984], ["SonyAIBORobotSurface1", 0.9444, 0.9471], ["SonyAIBORobotSurface2", 0.9451, 0.9455], ["StandWalkJump", 0.6489, 0.6489], ["StarLightCurves", 0.9828, 0.9828], ["Strawberry", 0.9816, 0.98], ["SwedishLeaf", 0.9765, 0.9755], ["Symbols", 0.9751, 0.9738], ["SyntheticControl", 0.9949, 0.9952], ["ToeSegmentation1", 0.9313, 0.9313], ["ToeSegmentation2", 0.9382, 0.9367], ["Trace", 1.0, 1.0], ["TwoLeadECG", 0.9936, 0.9926], ["TwoPatterns", 1.0, 1.0], ["UMD", 0.9829, 0.9843], ["UWaveGestureLibrary", 0.9417, 0.9425], ["UWaveGestureLibraryAll", 0.9844, 0.9842], ["UWaveGestureLibraryX", 0.8865, 0.885], ["UWaveGestureLibraryY", 0.8231, 0.824], ["UWaveGestureLibraryZ", 0.8361, 0.8375], ["Wafer", 0.9997, 0.9998], ["Wine", 0.9278, 0.9241], ["WordSynonyms", 0.7565, 0.7542], ["Worms", 0.7745, 0.7693], ["WormsTwoClass", 0.7835, 0.7892], ["Yoga", 0.9344, 0.9338]], "tsfresh": [["ACSF1", 0.864, 0.8647], ["Adiac", 0.8351, 0.8403], ["ArrowHead", 0.828, 0.8276], ["ArticularyWordRecognition", 0.9899, 0.9904], ["AtrialFibrillation", 0.2933, 0.2956], ["BME", 0.9998, 0.9998], ["BasicMotions", 1.0, 1.0], ["Beef", 0.8067, 0.8067], ["BeetleFly", 0.8733, 0.8733], ["BirdChicken", 0.9467, 0.945], ["CBF", 0.9959, 0.9959], ["Car", 0.8983, 0.8983], ["Chinatown", 0.9763, 0.9763], ["ChlorineConcentration", 0.8593, 0.8592], ["CinCECGTorso", 0.9938, 0.9938], ["Coffee", 0.9988, 0.9988], ["Computers", 0.8653, 0.8652], ["Cricket", 0.9949, 0.9949], ["CricketX", 0.7985, 0.7999], ["CricketY", 0.8014, 0.802], ["CricketZ", 0.8082, 0.8085], ["DiatomSizeReduction", 0.9561, 0.9561], ["DistalPhalanxOutlineAgeGroup", 0.789, 0.7878], ["DistalPhalanxOutlineCorrect", 0.8359, 0.8364], ["DistalPhalanxTW", 0.6923, 0.6909], ["ECG200", 0.886, 0.8867], ["ECG5000", 0.9459, 0.9459], ["ECGFiveDays", 0.9973, 0.9973], ["EOGHorizontalSignal", 0.8368, 0.8372], ["EOGVerticalSignal", 0.7893, 0.7866], ["ERing", 0.9601, 0.9564], ["Earthquakes", 0.741, 0.7405], ["EigenWorms", 0.9468, 0.9471], ["ElectricDevices", 0.9253, 0.9253], ["Epilepsy", 0.999, 0.999], ["EthanolConcentration", 0.5289, 0.5289], ["EthanolLevel", 0.8112, 0.8113], ["FaceAll", 0.9805, 0.9802], ["FaceFour", 0.903, 0.903], ["FacesUCR", 0.9537, 0.9539], ["FiftyWords", 0.746, 0.7482], ["FingerMovements", 0.5927, 0.5877], ["Fish", 0.952, 0.9522], ["FordA", 1.0, 1.0], ["FordB", 0.9455, 0.9456], ["FreezerRegularTrain", 0.9979, 0.9979], ["FreezerSmallTrain", 0.9464, 0.9465], ["Fungi", 0.6744, 0.6817], ["GunPoint", 0.9836, 0.9836], ["GunPointAgeSpan", 0.9927, 0.9927], ["GunPointMaleVersusFemale", 0.9988, 0.9988], ["GunPointOldVersusYoung", 1.0, 1.0], ["Ham", 0.8165, 0.8165], ["HandMovementDirection", 0.4032, 0.4032], ["HandOutlines", 0.937, 0.9373], ["Handwriting", 0.3396, 0.3467], ["Haptics", 0.5142, 0.5136], ["Heartbeat", 0.7434, 0.7463], ["Herring", 0.5969, 0.5964], ["HouseTwenty", 0.9669, 0.9672], ["InlineSkate", 0.7635, 0.7638], ["InsectEPGRegularTrain", 1.0, 1.0], ["InsectEPGSmallTrain", 1.0, 1.0], ["InsectWingbeatSound", 0.6606, 0.6607], ["ItalyPowerDemand", 0.9591, 0.9592], ["LSST", 0.7325, 0.7316], ["LargeKitchenAppliances", 0.9359, 0.9356], ["Libras", 0.9398, 0.9372], ["Lightning2", 0.8197, 0.8208], ["Lightning7", 0.7858, 0.7858], ["Mallat", 0.9712, 0.9712], ["Meat", 0.9911, 0.9911], ["MedicalImages", 0.8384, 0.838], ["MiddlePhalanxOutlineAgeGroup", 0.6167, 0.6169], ["MiddlePhalanxOutlineCorrect", 0.8568, 0.8562], ["MiddlePhalanxTW", 0.5749, 0.5732], ["MixedShapesRegularTrain", 0.9749, 0.9749], ["MixedShapesSmallTrain", 0.94, 0.94], ["MoteStrain", 0.8688, 0.8689], ["MotorImagery", 0.492, 0.5063], ["NATOPS", 0.9459, 0.9448], ["NonInvasiveFetalECGThorax1", 0.9592, 0.9586], ["NonInvasiveFetalECGThorax2", 0.9679, 0.968], ["OSULeaf", 0.9514, 0.9515], ["OliveOil", 0.88, 0.88], ["PhalangesOutlinesCorrect", 0.8684, 0.8685], ["Phoneme", 0.3189, 0.3211], ["PhonemeSpectra", 0.3126, 0.3135], ["PigAirwayPressure", 0.1971, 0.2043], ["PigArtPressure", 0.5979, 0.5845], ["PigCVP", 0.3997, 0.383], ["Plane", 1.0, 1.0], ["PowerCons", 0.9883, 0.9883], ["ProximalPhalanxOutlineAgeGroup", 0.833, 0.8322], ["ProximalPhalanxOutlineCorrect", 0.9009, 0.9013], ["ProximalPhalanxTW", 0.8008, 0.7998], ["RacketSports", 0.9167, 0.9169], ["RefrigerationDevices", 0.8516, 0.8516], ["Rock", 0.8813, 0.8813], ["ScreenType", 0.7525, 0.7517], ["SelfRegulationSCP1", 0.9225, 0.9234], ["SelfRegulationSCP2", 0.5194, 0.523], ["SemgHandGenderCh2", 0.9819, 0.9818], ["SemgHandMovementCh2", 0.9419, 0.9419], ["SemgHandSubjectCh2", 0.9824, 0.9824], ["ShapeletSim", 1.0, 1.0], ["ShapesAll", 0.9023, 0.9034], ["SmallKitchenAppliances", 0.8404, 0.8402], ["SmoothSubspace", 0.9871, 0.9871], ["SonyAIBORobotSurface1", 0.9454, 0.9454], ["SonyAIBORobotSurface2", 0.9374, 0.9374], ["StandWalkJump", 0.3889, 0.3889], ["StarLightCurves", 0.9824, 0.9824], ["Strawberry", 0.9841, 0.9841], ["SwedishLeaf", 0.9758, 0.976], ["Symbols", 0.9539, 0.9539], ["SyntheticControl", 0.9996, 0.9996], ["ToeSegmentation1", 0.8677, 0.8677], ["ToeSegmentation2", 0.9087, 0.909], ["Trace", 1.0, 1.0], ["TwoLeadECG", 0.9821, 0.9821], ["TwoPatterns", 1.0, 1.0], ["UMD", 0.9868, 0.9868], ["UWaveGestureLibrary", 0.9121, 0.9117], ["UWaveGestureLibraryAll", 0.9801, 0.9801], ["UWaveGestureLibraryX", 0.8744, 0.8744], ["UWaveGestureLibraryY", 0.8012, 0.8012], ["UWaveGestureLibraryZ", 0.8181, 0.818], ["Wafer", 1.0, 1.0], ["Wine", 0.9185, 0.9191], ["WordSynonyms", 0.6944, 0.6908], ["Worms", 0.7918, 0.7918], ["WormsTwoClass", 0.7641, 0.7641], ["Yoga", 0.9529, 0.9529]]}, "phase3": [{"feature_set": "c22_100hz+nk_100hz", "label": "catch22 + NeuroKit2 (nk)", "group": "combinado", "n_features": 432, "test_macro_auc": 0.922615, "ci_low": 0.916173, "ci_high": 0.930006, "seed_std": 0.000221, "val_macro_auc": 0.929422, "test_macro_f1": 0.725499, "test_auc_NORM": 0.939618, "test_auc_MI": 0.913932, "test_auc_STTC": 0.938403, "test_auc_CD": 0.909715, "test_auc_HYP": 0.911409, "tabpfn_s_per_unit": 516.004, "extraction_min": 160.4, "gpus": "NVIDIA L4 25"}, {"feature_set": "nk_500hz", "label": "NeuroKit2 (nk) 500 Hz", "group": "específico", "n_features": 168, "test_macro_auc": 0.921129, "ci_low": 0.914449, "ci_high": 0.928783, "seed_std": 0.000338, "val_macro_auc": 0.928913, "test_macro_f1": 0.724356, "test_auc_NORM": 0.942048, "test_auc_MI": 0.916121, "test_auc_STTC": 0.934683, "test_auc_CD": 0.910141, "test_auc_HYP": 0.902653, "tabpfn_s_per_unit": 670.404, "extraction_min": 433.4, "gpus": "Tesla T4 25"}, {"feature_set": "nk_100hz", "label": "NeuroKit2 (nk)", "group": "específico", "n_features": 168, "test_macro_auc": 0.920521, "ci_low": 0.914076, "ci_high": 0.927774, "seed_std": 0.000556, "val_macro_auc": 0.928044, "test_macro_f1": 0.72527, "test_auc_NORM": 0.940703, "test_auc_MI": 0.91303, "test_auc_STTC": 0.936256, "test_auc_CD": 0.907621, "test_auc_HYP": 0.904995, "tabpfn_s_per_unit": 666.075, "extraction_min": 141.5, "gpus": "Tesla T4 25"}, {"feature_set": "multirocket_100hz+nk_100hz", "label": "MultiROCKET + NeuroKit2 (nk)", "group": "combinado", "n_features": 49896, "test_macro_auc": 0.915254, "ci_low": 0.908259, "ci_high": 0.922914, "seed_std": 0.000552, "val_macro_auc": 0.923105, "test_macro_f1": 0.706846, "test_auc_NORM": 0.93399, "test_auc_MI": 0.897991, "test_auc_STTC": 0.932562, "test_auc_CD": 0.904452, "test_auc_HYP": 0.907275, "tabpfn_s_per_unit": 746.009, "extraction_min": 154.5, "gpus": "NVIDIA L4 25"}, {"feature_set": "multirocket_100hz", "label": "MultiROCKET", "group": "genérico", "n_features": 49728, "test_macro_auc": 0.914766, "ci_low": 0.907798, "ci_high": 0.922662, "seed_std": 0.000694, "val_macro_auc": 0.922274, "test_macro_f1": 0.702201, "test_auc_NORM": 0.934346, "test_auc_MI": 0.898256, "test_auc_STTC": 0.932414, "test_auc_CD": 0.902078, "test_auc_HYP": 0.906738, "tabpfn_s_per_unit": 785.684, "extraction_min": 13.0, "gpus": "NVIDIA L4 25"}, {"feature_set": "tsfresh_100hz+nk_100hz", "label": "tsfresh + NeuroKit2 (nk)", "group": "combinado", "n_features": 9492, "test_macro_auc": 0.914329, "ci_low": 0.907435, "ci_high": 0.921818, "seed_std": 0.000867, "val_macro_auc": 0.921341, "test_macro_f1": 0.703158, "test_auc_NORM": 0.931527, "test_auc_MI": 0.905337, "test_auc_STTC": 0.929888, "test_auc_CD": 0.90167, "test_auc_HYP": 0.903221, "tabpfn_s_per_unit": 622.446, "extraction_min": 687.8, "gpus": "NVIDIA L4 18; Tesla T4 7"}, {"feature_set": "tsfresh_100hz", "label": "tsfresh", "group": "genérico", "n_features": 9324, "test_macro_auc": 0.907967, "ci_low": 0.900503, "ci_high": 0.915708, "seed_std": 0.000899, "val_macro_auc": 0.916552, "test_macro_f1": 0.692031, "test_auc_NORM": 0.926048, "test_auc_MI": 0.899158, "test_auc_STTC": 0.921502, "test_auc_CD": 0.894162, "test_auc_HYP": 0.898963, "tabpfn_s_per_unit": 617.199, "extraction_min": 546.3, "gpus": "NVIDIA L4 24; Tesla T4 1"}, {"feature_set": "c22_100hz", "label": "catch22", "group": "genérico", "n_features": 264, "test_macro_auc": 0.896985, "ci_low": 0.889159, "ci_high": 0.905346, "seed_std": 0.000294, "val_macro_auc": 0.905506, "test_macro_f1": 0.659145, "test_auc_NORM": 0.912987, "test_auc_MI": 0.884523, "test_auc_STTC": 0.900781, "test_auc_CD": 0.886691, "test_auc_HYP": 0.899944, "tabpfn_s_per_unit": 1041.889, "extraction_min": 18.9, "gpus": "Tesla T4 25"}, {"feature_set": "ecgfe_100hz", "label": "ECG_Feature_Extraction", "group": "específico", "n_features": 12, "test_macro_auc": 0.754911, "ci_low": 0.741403, "ci_high": 0.770125, "seed_std": 0.000618, "val_macro_auc": 0.765771, "test_macro_f1": 0.378538, "test_auc_NORM": 0.809863, "test_auc_MI": 0.786262, "test_auc_STTC": 0.675521, "test_auc_CD": 0.783849, "test_auc_HYP": 0.71906, "tabpfn_s_per_unit": 68.469, "extraction_min": 35.8, "gpus": "Tesla T4 25"}, {"feature_set": "ecgfe_500hz", "label": "ECG_Feature_Extraction 500 Hz", "group": "específico", "n_features": 12, "test_macro_auc": 0.663293, "ci_low": 0.647848, "ci_high": 0.678834, "seed_std": 0.000521, "val_macro_auc": 0.678173, "test_macro_f1": 0.243, "test_auc_NORM": 0.709815, "test_auc_MI": 0.65151, "test_auc_STTC": 0.618971, "test_auc_CD": 0.68693, "test_auc_HYP": 0.649239, "tabpfn_s_per_unit": 68.093, "extraction_min": 40.7, "gpus": "Tesla T4 25"}], "paired": [{"a": "catch22 + NeuroKit2 (nk)", "b": "NeuroKit2 (nk)", "diff": 0.002094, "ci_low": -4.9e-05, "ci_high": 0.004177, "p_value": 0.052, "p_holm": 0.156}, {"a": "NeuroKit2 (nk) 500 Hz", "b": "NeuroKit2 (nk)", "diff": 0.000608, "ci_low": -0.001446, "ci_high": 0.002411, "p_value": 0.574, "p_holm": 0.574}, {"a": "MultiROCKET + NeuroKit2 (nk)", "b": "NeuroKit2 (nk)", "diff": -0.005267, "ci_low": -0.009247, "ci_high": -0.001397, "p_value": 0.012, "p_holm": 0.06}, {"a": "MultiROCKET", "b": "NeuroKit2 (nk)", "diff": -0.005755, "ci_low": -0.009948, "ci_high": -0.001825, "p_value": 0.012, "p_holm": 0.06}, {"a": "tsfresh + NeuroKit2 (nk)", "b": "NeuroKit2 (nk)", "diff": -0.006192, "ci_low": -0.009942, "ci_high": -0.002502, "p_value": 0.001, "p_holm": 0.013}, {"a": "tsfresh", "b": "NeuroKit2 (nk)", "diff": -0.012554, "ci_low": -0.016976, "ci_high": -0.008117, "p_value": 0.001, "p_holm": 0.013}, {"a": "catch22", "b": "NeuroKit2 (nk)", "diff": -0.023536, "ci_low": -0.029217, "ci_high": -0.018201, "p_value": 0.001, "p_holm": 0.013}, {"a": "ECG_Feature_Extraction", "b": "NeuroKit2 (nk)", "diff": -0.16561, "ci_low": -0.17904, "ci_high": -0.152064, "p_value": 0.001, "p_holm": 0.013}, {"a": "ECG_Feature_Extraction 500 Hz", "b": "NeuroKit2 (nk)", "diff": -0.257228, "ci_low": -0.27332, "ci_high": -0.241482, "p_value": 0.001, "p_holm": 0.013}, {"a": "catch22 + NeuroKit2 (nk)", "b": "catch22", "diff": 0.02563, "ci_low": 0.02136, "ci_high": 0.030007, "p_value": 0.001, "p_holm": 0.013}, {"a": "MultiROCKET + NeuroKit2 (nk)", "b": "MultiROCKET", "diff": 0.000488, "ci_low": -0.000339, "ci_high": 0.001286, "p_value": 0.246, "p_holm": 0.492}, {"a": "tsfresh + NeuroKit2 (nk)", "b": "tsfresh", "diff": 0.006362, "ci_low": 0.005017, "ci_high": 0.007688, "p_value": 0.001, "p_holm": 0.013}, {"a": "ECG_Feature_Extraction 500 Hz", "b": "ECG_Feature_Extraction", "diff": -0.091618, "ci_low": -0.108459, "ci_high": -0.075372, "p_value": 0.001, "p_holm": 0.013}], "rho": {"ecgfe": 0.26, "nk": 0.94}, "ptbxl": {"train": {"records": 17084, "patients": 14823, "NORM": 7596, "MI": 4379, "STTC": 4186, "CD": 3907, "HYP": 2119, "multi_label": 4127}, "val": {"records": 2146, "patients": 1917, "NORM": 955, "MI": 540, "STTC": 528, "CD": 495, "HYP": 268, "multi_label": 509}, "test": {"records": 2158, "patients": 1877, "NORM": 963, "MI": 550, "STTC": 521, "CD": 496, "HYP": 262, "multi_label": 508}, "all": {"records": 21388, "patients": 18617, "NORM": 9514, "MI": 5469, "STTC": 5235, "CD": 4898, "HYP": 2649, "multi_label": 5144}}, "commit": "cd35a86", "run_commits": ["7a47788", "eb24d58"]};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f3 = x => Number(x).toFixed(3);
+const sg = x => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(3);
+const pv = p => p < 0.001 ? "< 0.001" : Number(p).toFixed(3);
+const nf = n => Number(n).toLocaleString("es");
+const COLOR = {"específico": "var(--blue)", "genérico": "var(--grey)", "combinado": "var(--orange)"};
+const SHAPE = {"específico": "sq", "genérico": "", "combinado": "dm"};
+const P3 = D.phase3;
+const by = Object.fromEntries(P3.map(r => [r.feature_set, r]));
+const nk = by.nk_100hz, best = P3[0];
+const pair = (a, b) => D.paired.find(r => r.a === by[a].label && r.b === by[b].label);
+const name2 = {c22: "catch22", multirocket: "MultiROCKET", tsfresh: "tsfresh"};
+
+const mr = pair("multirocket_100hz", "nk_100hz"), ts = pair("tsfresh_100hz", "nk_100hz"), c2 = pair("c22_100hz+nk_100hz", "c22_100hz");
+document.getElementById("lead").innerHTML =
+  `<b>La reproducción del experimento de clasificación de TS2TabPFN coincide con los autores</b> en catch22, tsfresh y MultiROCKET (134 datasets × 30 resamples, sin diferencias significativas). ` +
+  `<b>En PTB-XL, NeuroKit2, con ${by.nk_100hz.n_features} features de ECG, logra AUC macro ${f3(nk.test_macro_auc)}</b>: supera a tsfresh y catch22, y empata o supera levemente a MultiROCKET, que usa ${nf(by.multirocket_100hz.n_features)}. ` +
+  `El mejor resultado es la combinación ${esc(best.label)} (${f3(best.test_macro_auc)}).`;
+
+const ps = D.phase2.map(r => Number(r.wilcoxon_p).toFixed(2)).join(" · ");
+document.getElementById("kpis").innerHTML = [
+  ["3 de 3", `extractores reproducidos, Wilcoxon p = ${ps}`],
+  [nf(D.phase2.length * 134 * 30), "resamples corridos y comparados con los autores"],
+  [f3(nk.test_macro_auc), `AUC macro de NeuroKit2 en PTB-XL, ${nk.n_features} features`],
+  [sg(c2.diff), "AUC que gana catch22 al sumarle NeuroKit2"],
+].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
+
+document.getElementById("legend").innerHTML = Object.entries(COLOR)
+  .map(([g, c]) => `<span><i style="background:${c};border-radius:${g === "genérico" ? "50%" : "2px"}"></i>${g}</span>`).join("");
+const LO = 0.885, HI = 0.935, pos = x => (x - LO) / (HI - LO) * 100;
+const ticks = [0.89, 0.90, 0.91, 0.92, 0.93];
+document.getElementById("auc").innerHTML = P3.map(r => {
+  const c = COLOR[r.group], inside = r.test_macro_auc >= LO;
+  const body = inside
+    ? ticks.map(t => `<span class="gl" style="left:${pos(t)}%"></span>`).join("") +
+      `<span class="ci" style="left:${pos(Math.max(r.ci_low, LO))}%;width:${pos(Math.min(r.ci_high, HI)) - pos(Math.max(r.ci_low, LO))}%;background:${c}"></span>` +
+      `<span class="dot ${SHAPE[r.group]}" style="left:${pos(r.test_macro_auc)}%;background:${c}"></span>`
+    : `<span class="off">◀ fuera de escala</span>`;
+  return `<div class="row"><span class="nm">${esc(r.label)}</span><span class="track">${body}</span><span class="v">${f3(r.test_macro_auc)}</span></div>`;
+}).join("") + `<div class="axis"><span></span><span class="ticks">${ticks.map(t => `<span style="left:${pos(t)}%">${t.toFixed(2)}</span>`).join("")}</span><span></span></div>`;
+document.getElementById("auccap").textContent =
+  `AUC macro de TabPFN 2.5 en el fold 10 de PTB-XL (${nf(D.ptbxl.test.records)} registros), media de 5 semillas, con IC 95 % por bootstrap pareado. Contexto: folds 1–8 (${nf(D.ptbxl.train.records)} registros). Eje recortado a ${LO}–${HI}.`;
+
+document.getElementById("t2").innerHTML =
+  `<thead><tr><th>Extractor</th><th class="n">Accuracy nuestra</th><th class="n">Autores</th><th class="n">Diferencia</th><th class="n">Gana / empata / pierde</th><th class="n">Wilcoxon p</th></tr></thead><tbody>` +
+  D.phase2.map(r => `<tr><td>${esc(name2[r.extractor])}</td><td class="n">${f3(r.mean_ours)}</td><td class="n">${f3(r.mean_authors)}</td><td class="n">${Number(r.mean_diff).toFixed(4)}</td><td class="n">${r.wins} / ${r.ties} / ${r.losses}</td><td class="n">${Number(r.wilcoxon_p).toFixed(3)}</td></tr>`).join("") + `</tbody>`;
+
+document.getElementById("trio").innerHTML = D.phase2.map(r =>
+  `<div><h3>${esc(name2[r.extractor])}</h3><small>diferencia media ${Number(r.mean_diff).toFixed(4)} · p = ${Number(r.wilcoxon_p).toFixed(2)}</small><div class="fig"><svg data-e="${esc(r.extractor)}" role="img" aria-label="Accuracy por dataset, ${esc(name2[r.extractor])}"></svg></div></div>`).join("");
+const draws = [...document.querySelectorAll("#trio svg")].map(s => () => {
+  const W = s.clientWidth, H = s.clientHeight, m = {l: 34, r: 8, t: 8, b: 26};
+  const pts = D.scatter[s.dataset.e], lo = 0.2;
+  const x = v => m.l + (v - lo) / (1 - lo) * (W - m.l - m.r), y = v => H - m.b - (v - lo) / (1 - lo) * (H - m.t - m.b);
+  const tk = W < 260 ? [0.2, 0.6, 1] : [0.2, 0.4, 0.6, 0.8, 1];
+  s.innerHTML = tk.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--rule)"/><line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/>` +
+      `<text x="${x(t)}" y="${H - m.b + 16}" text-anchor="middle">${t.toFixed(1)}</text><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(1)}</text>`).join("") +
+    `<line x1="${x(lo)}" y1="${y(lo)}" x2="${x(1)}" y2="${y(1)}" stroke="var(--ink)" stroke-width="1"/>` +
+    pts.map(([d, o, a]) => `<circle cx="${x(a)}" cy="${y(o)}" r="3.2" fill="var(--blue)" fill-opacity=".55"><title>${esc(d)}: nuestra ${o}, autores ${a}</title></circle>`).join("");
+});
+const ro = new ResizeObserver(() => draws.forEach(d => d()));
+document.querySelectorAll("#trio svg").forEach(s => ro.observe(s));
+
+const T = D.ptbxl;
+document.getElementById("design").innerHTML = [
+  `PTB-XL 1.0.3: ${nf(T.all.records)} ECG de 12 derivaciones y 10 s, de ${nf(T.all.patients)} pacientes, con al menos una superclase. Folds oficiales: 1–8 contexto de TabPFN (${nf(T.train.records)}), 9 validación (${nf(T.val.records)}), 10 test (${nf(T.test.records)}), sin pacientes compartidos.`,
+  `Tarea multi-etiqueta: un TabPFN binario por superclase (NORM, MI, STTC, CD, HYP), 5 semillas cada uno. Métrica: AUC macro en el fold 10, la del benchmark de PTB-XL.`,
+  `Genéricos (los de la Fase 2, sobre las 12 derivaciones a 100 Hz): catch22, tsfresh, MultiROCKET. Específicos: NeuroKit2 (delineación P-QRS-T por derivación, 168 features) y <code>ECG_Feature_Extraction</code> (12 features), a 100 y 500 Hz. Combinados: cada genérico + NeuroKit2.`,
+  `Señal cruda en mV, sin normalizar. Todo lo que se ajusta (imputación de tsfresh, kernels de MultiROCKET) usa solo los folds 1–8.`,
+].map(t => `<li>${t}</li>`).join("");
+
+const nk5 = pair("nk_500hz", "nk_100hz"), fe5 = pair("ecgfe_500hz", "ecgfe_100hz"), c22 = pair("c22_100hz", "nk_100hz");
+const mrc = pair("multirocket_100hz+nk_100hz", "multirocket_100hz"), tsc = pair("tsfresh_100hz+nk_100hz", "tsfresh_100hz"), cnk = pair("c22_100hz+nk_100hz", "nk_100hz");
+const d = r => `${sg(-r.diff)} [${f3(-r.ci_high)}, ${f3(-r.ci_low)}], p = ${pv(r.p_holm)}`;
+const e = r => `${sg(r.diff)} [${f3(r.ci_low)}, ${f3(r.ci_high)}], p = ${pv(r.p_holm)}`;
+document.getElementById("findings").innerHTML = [
+  `NeuroKit2 supera a tsfresh (${d(ts)}) y a catch22 (${d(c22)}). Frente a MultiROCKET gana ${d(mr)}: tras corregir por comparaciones múltiples queda en el límite, así que se reporta como empate o ventaja leve.`,
+  `Combinar ayuda a catch22 (${e(c2)}) y a tsfresh (${e(tsc)}), pero no a MultiROCKET (${e(mrc)}). catch22 + NeuroKit2 no es distinto de NeuroKit2 solo (${e(cnk)}).`,
+  `NeuroKit2 da lo mismo a 100 y a 500 Hz (${e(nk5)}; correlación de Spearman mediana entre frecuencias ${D.rho.nk}). <code>ECG_Feature_Extraction</code> empeora a 500 Hz (${e(fe5)}; Spearman mediana ${D.rho.ecgfe}): su wavelet conserva otra banda según la frecuencia.`,
+  `La variación entre las 5 semillas de TabPFN es ≤ ${f3(Math.max(...P3.map(r => r.seed_std)))} de AUC; la incertidumbre la domina la muestra de test.`,
+].map(t => `<li>${t}</li>`).join("");
+
+const cls = ["NORM", "MI", "STTC", "CD", "HYP"];
+document.getElementById("t3").innerHTML =
+  `<thead><tr><th>Conjunto</th><th>Tipo</th><th class="n">Features</th><th class="n">AUC macro [IC 95 %]</th><th class="n">Val</th><th class="n">F1</th>${cls.map(c => `<th class="n">${c}</th>`).join("")}</tr></thead><tbody>` +
+  P3.map(r => `<tr${r.feature_set === "nk_100hz" ? ' class="hi"' : ""}><td>${esc(r.label)}</td><td>${r.group}</td><td class="n">${nf(r.n_features)}</td><td class="n">${f3(r.test_macro_auc)} [${f3(r.ci_low)}, ${f3(r.ci_high)}]</td><td class="n">${f3(r.val_macro_auc)}</td><td class="n">${f3(r.test_macro_f1)}</td>${cls.map(c => `<td class="n">${f3(r["test_auc_" + c])}</td>`).join("")}</tr>`).join("") + `</tbody>`;
+
+document.getElementById("tp").innerHTML =
+  `<thead><tr><th>A</th><th>B</th><th class="n">A − B</th><th class="n">IC 95 %</th><th class="n">p (Holm)</th></tr></thead><tbody>` +
+  D.paired.map(r => `<tr><td>${esc(r.a)}</td><td>${esc(r.b)}</td><td class="n">${sg(r.diff)}</td><td class="n">[${f3(r.ci_low)}, ${f3(r.ci_high)}]</td><td class="n">${pv(r.p_holm)}</td></tr>`).join("") + `</tbody>`;
+
+document.getElementById("tc").innerHTML =
+  `<thead><tr><th>Conjunto</th><th class="n">Extracción (min)</th><th class="n">TabPFN por unidad (s)</th><th>GPU</th></tr></thead><tbody>` +
+  P3.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${Math.round(r.extraction_min)}</td><td class="n">${Math.round(r.tabpfn_s_per_unit)}</td><td>${esc(r.gpus)}</td></tr>`).join("") + `</tbody>`;
+
+document.getElementById("foot").textContent =
+  `Generado por scripts/build_report.py desde results/ en el commit ${D.commit}. Corridas de TabPFN en PTB-XL: commits ${D.run_commits.join(", ")}. Datos: PTB-XL 1.0.3 (PhysioNet) y los 134 datasets UCR/UEA de los autores.`;
+}
+</script>
+</body>
+</html>
