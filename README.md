@@ -1,61 +1,69 @@
 # ProyectoDeepSkills: TS2TabPFN aplicado a ECG
 
-Reproducción del paper **TS2TabPFN** (Merlin y Silva, 2026) y extensión a señales de ECG, comparando la extracción genérica de features (catch22, tsfresh, MultiROCKET) contra extractores específicos de ECG, con **TabPFN 2.5** como clasificador.
+Reprodução do artigo **TS2TabPFN** (Merlin e Silva, 2026) e extensão a sinais de ECG, comparando a extração genérica de features (catch22, tsfresh, MultiROCKET) com extratores específicos de ECG, usando o **TabPFN 2.5** como classificador.
 
-Este proyecto sirve a dos fines:
+Este projeto tem dois objetivos:
 
-1. **Investigación con el ICMC-USP** (Prof. Diego Furtado Silva): primero reproducir un experimento del artículo y, si funciona, pasar a señales fisiológicas.
-2. **Proyecto final del curso AI for Engineers (DeepSkill)**: reproducción de un paper usando agentes de código.
+1. **Pesquisa com o ICMC-USP** (Prof. Diego Furtado Silva): primeiro reproduzir um experimento do artigo e, se funcionar, passar a sinais fisiológicos.
+2. **Projeto final do curso AI for Engineers (DeepSkill)**: reprodução de um artigo usando agentes de código.
 
-## Estado
+## Relatório
 
-| Fase | Descripción | Estado |
-|---|---|---|
-| 0 | Base del proyecto: estructura, papers, contexto, datasets documentados | ✅ Hecha |
-| 1 | Lectura del paper y del código de referencia, entorno, pipeline reanudable y calibración en Colab | ✅ Hecha |
-| 2 | Reproducir el experimento de clasificación completo: 3 extractores × 134 datasets × 30 resamples | ✅ Hecha ([resultados](docs/resultados.md)) |
-| 3 | Pipeline de ECG: PTB-XL + extractores específicos | ✅ Hecha ([resultados](docs/resultados.md#fase-3-ptb-xl-extractores-genéricos-vs-específicos-de-ecg--completo)) |
-| 4 | Comparación genérico vs. específico + reporte | ✅ Hecha ([report.html](report.html)) |
-
-Detalle en [docs/plan-fases.md](docs/plan-fases.md).
+**[`report.html`](report.html)** (em português): reprodução, resultados no PTB-XL, verificação de vazamento de dados, custo e limitações. É gerado a partir dos CSV de [`results/`](results/) com `python scripts/build_report.py`; nenhum número é escrito à mão.
 
 ## Resultados
 
-- **Reproducción (Fase 2):** con catch22, tsfresh y MultiROCKET, las accuracies medias sobre 134 datasets × 30 resamples coinciden con las tablas de los autores (diferencias ≤ 0.0001, Wilcoxon p = 0.22 / 0.69 / 0.54).
-- **PTB-XL (Fase 3):** NeuroKit2 (168 features de ECG) logra AUC macro 0.921 en el fold 10. Supera a tsfresh (0.908) y catch22 (0.897), y empata o supera levemente a MultiROCKET (0.915, 49 728 features). Lo mejor es catch22 + NeuroKit2 (0.923).
-- Informe completo: [`report.html`](report.html), que se regenera con `python scripts/build_report.py`. Tablas y gráficos en [`results/`](results/).
+- **Reprodução (Fase 2):** com catch22, tsfresh e MultiROCKET, as acurácias médias em 134 datasets × 30 resamples coincidem com as tabelas dos autores (diferenças ≤ 0,0001; Wilcoxon p = 0,22 / 0,69 / 0,54).
+- **PTB-XL (Fase 3):** o NeuroKit2 (168 features de ECG) alcança AUC macro de 0,921 no fold 10. Supera o tsfresh (0,908) e o catch22 (0,897), e empata ou supera levemente o MultiROCKET (0,915, com 49 728 features). O melhor resultado é catch22 + NeuroKit2 (0,923).
 
-## Estructura
+## Status
+
+| Fase | Descrição | Status |
+|---|---|---|
+| 0 | Base do projeto: estrutura, artigos, contexto, datasets documentados | ✅ Concluída |
+| 1 | Leitura do artigo e do código de referência, ambiente, pipeline retomável e calibração no Colab | ✅ Concluída |
+| 2 | Reproduzir o experimento de classificação completo: 3 extratores × 134 datasets × 30 resamples | ✅ Concluída |
+| 3 | Pipeline de ECG: PTB-XL + extratores específicos | ✅ Concluída |
+| 4 | Comparação genérico vs. específico + relatório | ✅ Concluída ([report.html](report.html)) |
+
+Detalhes em [docs/plan-fases.md](docs/plan-fases.md) e [docs/resultados.md](docs/resultados.md).
+
+## Estrutura
 
 ```
 ProyectoDeepSkills/
-├── AGENTS.md            Contexto y reglas para agentes de código
-├── CLAUDE.md            Apunta a AGENTS.md
-├── paper/               PDFs de los artículos
-├── docs/                Contexto, resumen de papers, datasets, plan y supuestos
-│   └── correos/         Capturas de los correos originales
+├── report.html          Relatório final
+├── AGENTS.md            Contexto e regras para agentes de código
+├── CLAUDE.md            Aponta para AGENTS.md
+├── paper/               PDFs dos artigos
+├── docs/                Contexto, resumo dos artigos, datasets, plano e decisões
+│   └── correos/         Capturas dos e-mails originais
 ├── data/
-│   ├── raw/             Datos descargados (no se versionan)
-│   └── processed/       Features extraídas (no se versionan)
-├── src/                 Código del proyecto
-├── tests/               Pruebas automatizadas
-├── notebooks/           Exploración
-├── results/             Tablas y gráficos finales
-└── references/          Repos de terceros clonados (no se versionan, ver docs/referencias.md)
+│   ├── raw/             Dados baixados (não versionados)
+│   └── processed/       Features extraídas (não versionadas)
+├── src/                 Código do projeto
+├── scripts/             Execução: extração, TabPFN, análise e relatório
+├── tests/               Testes automatizados (pytest)
+├── notebooks/           Notebooks do Colab
+├── results/             Tabelas e gráficos finais
+└── references/          Repositórios de terceiros clonados (não versionados, ver docs/referencias.md)
 ```
 
 ## Documentos
 
-- [Contexto del proyecto](docs/contexto.md): correos, personas y objetivo
-- [Resumen de papers](docs/papers.md): TS2TabPFN y ECGomics
-- [Datasets de ECG](docs/datasets.md): lista recomendada por Rafael da Costa Silva
-- [Referencias de código](docs/referencias.md): repos clonados y commits
-- [Plan por fases](docs/plan-fases.md)
-- [Plan de cómputo](docs/computo.md): Colab Pro, AWS, Kaggle y mediciones
-- [Guía de ejecución](docs/ejecucion.md): código, entorno local, Colab y AWS
-- [Registro de supuestos](docs/supuestos.md)
+A documentação interna de trabalho está em espanhol.
 
-## Papers
+- [Contexto do projeto](docs/contexto.md): e-mails, pessoas e objetivo
+- [Resumo dos artigos](docs/papers.md): TS2TabPFN e ECGomics
+- [Datasets de ECG](docs/datasets.md): lista recomendada por Rafael da Costa Silva
+- [Referências de código](docs/referencias.md): repositórios clonados e commits
+- [Plano por fases](docs/plan-fases.md)
+- [Plano de cômputo](docs/computo.md): Colab Pro, AWS, Kaggle e medições
+- [Guia de execução](docs/ejecucion.md): código, ambiente local, Colab e AWS
+- [Registro de decisões](docs/supuestos.md): cada decisão que o artigo não fixa, com sua fonte
+- [Resultados detalhados](docs/resultados.md)
+
+## Artigos
 
 - Merlin, G. C.; Silva, D. F. *TS2TabPFN: Time Series Classification and Extrinsic Regression through Feature Extraction and a Tabular Foundation Model*. arXiv:2608.04174, 2026. Código: <https://github.com/gabrielcmerlin/TS2TabPFN>
 - Zhang, D. et al. *ECGomics: An Open Platform for AI-ECG Digital Biomarker Discovery*. Health Data Science 6 (2026): 0427. <https://doi.org/10.34133/hds.0427>

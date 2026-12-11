@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TS2TabPFN aplicado a ECG</title>
-<meta name="claude:search" content="Informe técnico de un proyecto de investigación: reproducción del método TS2TabPFN (extracción de features de series temporales más el modelo tabular TabPFN 2.5) y su extensión a electrocardiogramas de PTB-XL. Se lee como un artículo de revista, con tablas de resultados, diagramas de dispersión y un gráfico de AUC con intervalos de confianza.">
+<meta name="claude:search" content="Relatório técnico de um projeto de pesquisa: reprodução do método TS2TabPFN (extração de features de séries temporais mais o modelo tabular TabPFN 2.5) e sua extensão a eletrocardiogramas do PTB-XL. Lê-se como um artigo científico, com tabelas de resultados, gráficos de dispersão e um gráfico de AUC com intervalos de confiança.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
@@ -85,9 +85,9 @@ footer{margin:64px 0 40px;padding-top:14px;border-top:1px solid var(--rule);font
 <div class="wrap">
 <header class="col">
 <h1>TS2TabPFN aplicado a ECG</h1>
-<p class="sub">Reproducción de Merlin y Silva (arXiv:2608.04174) y extensión a PTB-XL con extractores específicos de ECG. Investigación con el ICMC-USP y proyecto final de AI for Engineers (DeepSkill).</p>
+<p class="sub">Reprodução de Merlin e Silva (arXiv:2608.04174) e extensão ao PTB-XL com extratores específicos de ECG. Pesquisa com o ICMC-USP e projeto final do curso AI for Engineers (DeepSkill).</p>
 <p class="lead" id="lead"></p>
-<nav class="toc"><a href="#metodo">Método</a><a href="#fase2">Reproducción</a><a href="#fase3">PTB-XL</a><a href="#costo">Costo</a><a href="#limites">Límites</a><a href="#reproducir">Reproducir</a></nav>
+<nav class="toc"><a href="#metodo">Método</a><a href="#fase2">Reprodução</a><a href="#fase3">PTB-XL</a><a href="#custo">Custo</a><a href="#limites">Limitações</a><a href="#reproduzir">Reproduzir</a></nav>
 </header>
 
 <div class="kpis" id="kpis"></div>
@@ -99,69 +99,69 @@ footer{margin:64px 0 40px;padding-top:14px;border-top:1px solid var(--rule);font
 </figure>
 
 <section class="col" id="metodo">
-<h2>Un solo modelo, distintas features</h2>
-<p>TS2TabPFN convierte cada serie temporal en una fila de features y clasifica esa tabla con TabPFN 2.5, un modelo tabular preentrenado que no se ajusta por dataset (paper §3). El clasificador queda fijo; lo único que cambia entre experimentos es el extractor.</p>
-<div class="flow"><div><b>Serie</b>UCR/UEA o ECG de 12 derivaciones</div><span class="ar">→</span><div><b>Extractor</b>catch22, tsfresh, MultiROCKET, NeuroKit2…</div><span class="ar">→</span><div><b>Tabla</b>una fila por serie</div><span class="ar">→</span><div><b>TabPFN 2.5</b>misma configuración en todo el proyecto</div></div>
-<p>Las versiones son las del <code>env.yaml</code> de los autores (Python 3.10, <code>tabpfn</code> 6.3.2, <code>aeon</code> 1.3.0, <code>tsfresh</code> 0.21.1), con semilla 0. Cada decisión que el paper no fija está registrada, con su fuente, en <code>docs/supuestos.md</code> (31 decisiones).</p>
+<h2>Um único modelo, features diferentes</h2>
+<p>O TS2TabPFN converte cada série temporal em uma linha de features e classifica essa tabela com o TabPFN 2.5, um modelo tabular pré-treinado que não é ajustado por dataset (artigo, §3). O classificador fica fixo; entre os experimentos muda apenas o extrator.</p>
+<div class="flow"><div><b>Série</b>UCR/UEA ou ECG de 12 derivações</div><span class="ar">→</span><div><b>Extrator</b>catch22, tsfresh, MultiROCKET, NeuroKit2…</div><span class="ar">→</span><div><b>Tabela</b>uma linha por série</div><span class="ar">→</span><div><b>TabPFN 2.5</b>mesma configuração em todo o projeto</div></div>
+<p>As versões são as do <code>env.yaml</code> dos autores (Python 3.10, <code>tabpfn</code> 6.3.2, <code>aeon</code> 1.3.0, <code>tsfresh</code> 0.21.1), com semente 0. Cada decisão que o artigo não fixa está registrada, com sua fonte, em <code>docs/supuestos.md</code> (31 decisões).</p>
 </section>
 
 <section id="fase2">
 <div class="col">
-<h2>La reproducción coincide con los autores en los 3 extractores</h2>
-<p>Se corrió el experimento de clasificación completo del paper: 3 extractores × 134 datasets × 30 resamples, con los mismos datos y el mismo protocolo (§4.2). Se compara la accuracy media por dataset contra las tablas publicadas por los autores con un test de Wilcoxon de rangos con signo.</p>
+<h2>A reprodução coincide com os autores nos 3 extratores</h2>
+<p>Executamos o experimento de classificação completo do artigo: 3 extratores × 134 datasets × 30 resamples, com os mesmos dados e o mesmo protocolo (§4.2). A acurácia média por dataset é comparada com as tabelas publicadas pelos autores por meio do teste de postos sinalizados de Wilcoxon.</p>
 <div class="scroll"><table id="t2"></table></div>
-<p>Además de las medias, coinciden resamples individuales: 68 % de los de catch22 y 65 % de los de tsfresh dan exactamente la misma accuracy. Con MultiROCKET son 25 %, porque los autores no fijan la semilla de sus kernels (decisión #11). Las diferencias mayores están en datasets con más de 10 clases, donde <code>ManyClassClassifier</code> reparte las clases al azar sin semilla en ambos códigos.</p>
+<p>Além das médias, resamples individuais também coincidem: 68 % dos de catch22 e 65 % dos de tsfresh dão exatamente a mesma acurácia. Com MultiROCKET são 25 %, porque os autores não fixam a semente dos kernels (decisão #11). As maiores diferenças estão em datasets com mais de 10 classes, nos quais o <code>ManyClassClassifier</code> distribui as classes aleatoriamente sem semente nos dois códigos.</p>
 </div>
 <div class="trio" id="trio"></div>
-<p class="col" style="font-size:13.5px;color:var(--soft);margin-top:10px">Cada punto es un dataset: accuracy media de los autores (horizontal) contra la nuestra (vertical). Sobre la diagonal, coinciden.</p>
+<p class="col" style="font-size:13.5px;color:var(--soft);margin-top:10px">Cada ponto é um dataset: acurácia média dos autores (horizontal) contra a nossa (vertical). Sobre a diagonal, coincidem.</p>
 </section>
 
 <section id="fase3">
 <div class="col">
-<h2>En PTB-XL, NeuroKit2 iguala o supera a los extractores genéricos</h2>
-<p>Con el pipeline reproducido se pasó a ECG. La pregunta fue: con TabPFN 2.5 fijo, ¿qué features clasifican mejor las 5 superclases diagnósticas de PTB-XL: genéricas, específicas de ECG o la combinación?</p>
+<h2>No PTB-XL, o NeuroKit2 iguala ou supera os extratores genéricos</h2>
+<p>Com o pipeline reproduzido, passamos ao ECG. A pergunta foi: com o TabPFN 2.5 fixo, quais features classificam melhor as 5 superclasses diagnósticas do PTB-XL: genéricas, específicas de ECG ou a combinação?</p>
 <ul id="design"></ul>
-<h3>Qué muestran las comparaciones pareadas</h3>
+<h3>O que mostram as comparações pareadas</h3>
 <ul id="findings"></ul>
 </div>
 <div class="scroll"><table id="t3"></table></div>
 <div class="col">
-<p style="font-size:13.5px;color:var(--soft)">AUC de test por superclase, media de las 5 semillas. NORM: normal; MI: infarto de miocardio; STTC: cambios del ST/T; CD: trastornos de conducción; HYP: hipertrofia.</p>
-<h3>Comparaciones pareadas</h3>
-<p>Diferencia de AUC macro sobre los mismos registros de test, con IC 95 % y p bilateral corregido por Holm (decisión #31).</p>
+<p style="font-size:13.5px;color:var(--soft)">AUC de teste por superclasse, média das 5 sementes. NORM: normal; MI: infarto do miocárdio; STTC: alterações de ST/T; CD: distúrbios de condução; HYP: hipertrofia.</p>
+<h3>Comparações pareadas</h3>
+<p>Diferença de AUC macro sobre os mesmos registros de teste, com IC 95 % e p bilateral corrigido por Holm (decisão #31).</p>
 </div>
 <div class="scroll"><table id="tp"></table></div>
 <div class="col">
-<h3>Revisión de leakage</h3>
+<h3>Verificação de vazamento de dados (leakage)</h3>
 <ul>
-<li>TabPFN se ajusta solo con los folds 1–8; una prueba automática verifica que nunca ve filas de los folds 9 o 10. La imputación de tsfresh y el <code>fit</code> de MultiROCKET usan solo train (decisiones #24 y #26).</li>
-<li>Ningún paciente aparece en más de un fold.</li>
-<li>Validación y test dan valores parecidos, y las AUC están en el rango publicado para superclases de PTB-XL (Strodthoff et al. 2020: ~0.87 con features wavelet y una red, ~0.93 con las mejores redes convolucionales).</li>
+<li>O TabPFN é ajustado apenas com os folds 1–8; um teste automatizado verifica que ele nunca vê linhas dos folds 9 ou 10. A imputação do tsfresh e o <code>fit</code> do MultiROCKET usam apenas o treino (decisões #24 e #26).</li>
+<li>Nenhum paciente aparece em mais de um fold.</li>
+<li>Validação e teste dão valores próximos, e as AUC estão na faixa publicada para as superclasses do PTB-XL (Strodthoff et al. 2020: ~0,87 com features wavelet e uma rede, ~0,93 com as melhores redes convolucionais).</li>
 </ul>
 </div>
 </section>
 
-<section class="col" id="costo">
-<h2>Costo</h2>
-<p>La Fase 2 usó 2 sesiones de Colab L4, Kaggle (T4) como apoyo y AWS para tsfresh. En PTB-XL, la extracción se hizo en una laptop de 16 hilos y TabPFN en Colab: 250 unidades (10 conjuntos × 5 superclases × 5 semillas).</p>
+<section class="col" id="custo">
+<h2>Custo</h2>
+<p>A Fase 2 usou 2 sessões do Colab L4, o Kaggle (T4) como apoio e a AWS para o tsfresh. No PTB-XL, a extração foi feita em um notebook de 16 threads e o TabPFN no Colab: 250 unidades (10 conjuntos × 5 superclasses × 5 sementes).</p>
 <div class="scroll"><table id="tc"></table></div>
-<p style="font-size:13.5px;color:var(--soft)">El tiempo de TabPFN no es comparable entre filas: se mezclaron T4 y L4 (columna GPU). Los ~546 min de tsfresh incluyen ~5 h de laptop suspendida; el cómputo real fue ~2.9 h.</p>
+<p style="font-size:13.5px;color:var(--soft)">O tempo do TabPFN não é comparável entre linhas: foram misturadas T4 e L4 (coluna GPU). Os ~546 min do tsfresh incluem ~5 h com o notebook suspenso; o cômputo real foi de ~2,9 h.</p>
 </section>
 
 <section class="col" id="limites">
-<h2>Límites</h2>
+<h2>Limitações</h2>
 <ul>
-<li>PTB-XL tiene un solo split oficial. La incertidumbre se mide con bootstrap sobre el fold 10 y 5 semillas de TabPFN, no con 30 resamples como en la Fase 2.</li>
-<li>MultiROCKET se extrajo una sola vez (<code>random_state = 0</code>); su variabilidad por kernels no está medida (decisión #26).</li>
-<li><code>ECG_Feature_Extraction</code> se portó sin cambiar su procesamiento. Algunas de sus features son poco fisiológicas (segmento ST de ~8 ms, eje con la media de toda la señal), y su wavelet conserva otra banda a 100 Hz que a 500 Hz (decisión #29).</li>
-<li>Por qué MultiROCKET + NeuroKit2 no mejora a MultiROCKET no está verificado. Una hipótesis: con ~50 000 columnas, las 168 de NeuroKit2 pesan poco en el submuestreo de features de TabPFN.</li>
-<li>Solo se usó PTB-XL. HUCA y CODE-15, previstos si alcanzaba el tiempo, quedan pendientes, igual que la regresión (TSER) del paper.</li>
+<li>O PTB-XL tem uma única divisão oficial. A incerteza é medida com bootstrap sobre o fold 10 e 5 sementes do TabPFN, não com 30 resamples como na Fase 2.</li>
+<li>O MultiROCKET foi extraído uma única vez (<code>random_state = 0</code>); sua variabilidade devida aos kernels não foi medida (decisão #26).</li>
+<li>O <code>ECG_Feature_Extraction</code> foi portado sem alterar seu processamento. Algumas de suas features são pouco fisiológicas (segmento ST de ~8 ms, eixo calculado com a média de todo o sinal), e sua wavelet conserva uma banda diferente a 100 Hz e a 500 Hz (decisão #29).</li>
+<li>Não foi verificado por que MultiROCKET + NeuroKit2 não melhora o MultiROCKET. Uma hipótese: com ~50 000 colunas, as 168 do NeuroKit2 pesam pouco na subamostragem de features do TabPFN.</li>
+<li>Foi usado apenas o PTB-XL. HUCA e CODE-15, previstos caso houvesse tempo, ficam pendentes, assim como a regressão (TSER) do artigo.</li>
 </ul>
 </section>
 
-<section class="col" id="reproducir">
-<h2>Reproducir</h2>
-<p>Código, pruebas (87) y decisiones en la rama <code>phase-1</code>. Guía completa en <code>docs/ejecucion.md</code>.</p>
+<section class="col" id="reproduzir">
+<h2>Reproduzir</h2>
+<p>Código, testes (89) e decisões no repositório (ramo <code>main</code>). Guia completo em <code>docs/ejecucion.md</code>.</p>
 <pre><code>uv venv --python 3.10 .venv &amp;&amp; uv pip install -r requirements.txt
 python scripts/prepare_ptbxl.py --root data/raw/ptbxl/ptb-xl-1.0.3
 python scripts/extract_ptbxl_features.py --extractors c22 multirocket tsfresh ecgfe nk
@@ -176,10 +176,12 @@ python scripts/build_report.py</code></pre>
 {
 const D = __DATA__;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const f3 = x => Number(x).toFixed(3);
-const sg = x => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(3);
-const pv = p => p < 0.001 ? "< 0.001" : Number(p).toFixed(3);
-const nf = n => Number(n).toLocaleString("es");
+const fx = (x, k) => Number(x).toLocaleString("pt-BR", {minimumFractionDigits: k, maximumFractionDigits: k});
+const f3 = x => fx(x, 3);
+const sg = x => (x >= 0 ? "+" : "−") + f3(Math.abs(x));
+const pv = p => p < 0.001 ? "< 0,001" : f3(p);
+const nf = n => Number(n).toLocaleString("pt-BR");
+const GROUP = {"específico": "específico", "genérico": "genérico", "combinado": "combinado"};
 const COLOR = {"específico": "var(--blue)", "genérico": "var(--grey)", "combinado": "var(--orange)"};
 const SHAPE = {"específico": "sq", "genérico": "", "combinado": "dm"};
 const P3 = D.phase3;
@@ -190,20 +192,20 @@ const name2 = {c22: "catch22", multirocket: "MultiROCKET", tsfresh: "tsfresh"};
 
 const mr = pair("multirocket_100hz", "nk_100hz"), ts = pair("tsfresh_100hz", "nk_100hz"), c2 = pair("c22_100hz+nk_100hz", "c22_100hz");
 document.getElementById("lead").innerHTML =
-  `<b>La reproducción del experimento de clasificación de TS2TabPFN coincide con los autores</b> en catch22, tsfresh y MultiROCKET (134 datasets × 30 resamples, sin diferencias significativas). ` +
-  `<b>En PTB-XL, NeuroKit2, con ${by.nk_100hz.n_features} features de ECG, logra AUC macro ${f3(nk.test_macro_auc)}</b>: supera a tsfresh y catch22, y empata o supera levemente a MultiROCKET, que usa ${nf(by.multirocket_100hz.n_features)}. ` +
-  `El mejor resultado es la combinación ${esc(best.label)} (${f3(best.test_macro_auc)}).`;
+  `<b>A reprodução do experimento de classificação do TS2TabPFN coincide com os autores</b> em catch22, tsfresh e MultiROCKET (134 datasets × 30 resamples, sem diferenças significativas). ` +
+  `<b>No PTB-XL, o NeuroKit2, com ${by.nk_100hz.n_features} features de ECG, alcança AUC macro de ${f3(nk.test_macro_auc)}</b>: supera o tsfresh e o catch22, e empata ou supera levemente o MultiROCKET, que usa ${nf(by.multirocket_100hz.n_features)}. ` +
+  `O melhor resultado é a combinação ${esc(best.label)} (${f3(best.test_macro_auc)}).`;
 
-const ps = D.phase2.map(r => Number(r.wilcoxon_p).toFixed(2)).join(" · ");
+const ps = D.phase2.map(r => fx(r.wilcoxon_p, 2)).join(" · ");
 document.getElementById("kpis").innerHTML = [
-  ["3 de 3", `extractores reproducidos, Wilcoxon p = ${ps}`],
-  [nf(D.phase2.length * 134 * 30), "resamples corridos y comparados con los autores"],
-  [f3(nk.test_macro_auc), `AUC macro de NeuroKit2 en PTB-XL, ${nk.n_features} features`],
-  [sg(c2.diff), "AUC que gana catch22 al sumarle NeuroKit2"],
+  ["3 de 3", `extratores reproduzidos, Wilcoxon p = ${ps}`],
+  [nf(D.phase2.length * 134 * 30), "resamples executados e comparados com os autores"],
+  [f3(nk.test_macro_auc), `AUC macro do NeuroKit2 no PTB-XL, ${nk.n_features} features`],
+  [sg(c2.diff), "AUC que o catch22 ganha ao somar o NeuroKit2"],
 ].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
 
 document.getElementById("legend").innerHTML = Object.entries(COLOR)
-  .map(([g, c]) => `<span><i style="background:${c};border-radius:${g === "genérico" ? "50%" : "2px"}"></i>${g}</span>`).join("");
+  .map(([g, c]) => `<span><i style="background:${c};border-radius:${g === "genérico" ? "50%" : "2px"}"></i>${GROUP[g]}</span>`).join("");
 const LO = 0.885, HI = 0.935, pos = x => (x - LO) / (HI - LO) * 100;
 const ticks = [0.89, 0.90, 0.91, 0.92, 0.93];
 document.getElementById("auc").innerHTML = P3.map(r => {
@@ -212,65 +214,65 @@ document.getElementById("auc").innerHTML = P3.map(r => {
     ? ticks.map(t => `<span class="gl" style="left:${pos(t)}%"></span>`).join("") +
       `<span class="ci" style="left:${pos(Math.max(r.ci_low, LO))}%;width:${pos(Math.min(r.ci_high, HI)) - pos(Math.max(r.ci_low, LO))}%;background:${c}"></span>` +
       `<span class="dot ${SHAPE[r.group]}" style="left:${pos(r.test_macro_auc)}%;background:${c}"></span>`
-    : `<span class="off">◀ fuera de escala</span>`;
+    : `<span class="off">◀ fora da escala</span>`;
   return `<div class="row"><span class="nm">${esc(r.label)}</span><span class="track">${body}</span><span class="v">${f3(r.test_macro_auc)}</span></div>`;
-}).join("") + `<div class="axis"><span></span><span class="ticks">${ticks.map(t => `<span style="left:${pos(t)}%">${t.toFixed(2)}</span>`).join("")}</span><span></span></div>`;
+}).join("") + `<div class="axis"><span></span><span class="ticks">${ticks.map(t => `<span style="left:${pos(t)}%">${fx(t, 2)}</span>`).join("")}</span><span></span></div>`;
 document.getElementById("auccap").textContent =
-  `AUC macro de TabPFN 2.5 en el fold 10 de PTB-XL (${nf(D.ptbxl.test.records)} registros), media de 5 semillas, con IC 95 % por bootstrap pareado. Contexto: folds 1–8 (${nf(D.ptbxl.train.records)} registros). Eje recortado a ${LO}–${HI}.`;
+  `AUC macro do TabPFN 2.5 no fold 10 do PTB-XL (${nf(D.ptbxl.test.records)} registros), média de 5 sementes, com IC 95 % por bootstrap pareado. Contexto: folds 1–8 (${nf(D.ptbxl.train.records)} registros). Eixo recortado em ${fx(LO, 3)}–${fx(HI, 3)}.`;
 
 document.getElementById("t2").innerHTML =
-  `<thead><tr><th>Extractor</th><th class="n">Accuracy nuestra</th><th class="n">Autores</th><th class="n">Diferencia</th><th class="n">Gana / empata / pierde</th><th class="n">Wilcoxon p</th></tr></thead><tbody>` +
-  D.phase2.map(r => `<tr><td>${esc(name2[r.extractor])}</td><td class="n">${f3(r.mean_ours)}</td><td class="n">${f3(r.mean_authors)}</td><td class="n">${Number(r.mean_diff).toFixed(4)}</td><td class="n">${r.wins} / ${r.ties} / ${r.losses}</td><td class="n">${Number(r.wilcoxon_p).toFixed(3)}</td></tr>`).join("") + `</tbody>`;
+  `<thead><tr><th>Extrator</th><th class="n">Acurácia nossa</th><th class="n">Autores</th><th class="n">Diferença</th><th class="n">Vitórias / empates / derrotas</th><th class="n">Wilcoxon p</th></tr></thead><tbody>` +
+  D.phase2.map(r => `<tr><td>${esc(name2[r.extractor])}</td><td class="n">${f3(r.mean_ours)}</td><td class="n">${f3(r.mean_authors)}</td><td class="n">${fx(r.mean_diff, 4)}</td><td class="n">${r.wins} / ${r.ties} / ${r.losses}</td><td class="n">${f3(r.wilcoxon_p)}</td></tr>`).join("") + `</tbody>`;
 
 document.getElementById("trio").innerHTML = D.phase2.map(r =>
-  `<div><h3>${esc(name2[r.extractor])}</h3><small>diferencia media ${Number(r.mean_diff).toFixed(4)} · p = ${Number(r.wilcoxon_p).toFixed(2)}</small><div class="fig"><svg data-e="${esc(r.extractor)}" role="img" aria-label="Accuracy por dataset, ${esc(name2[r.extractor])}"></svg></div></div>`).join("");
+  `<div><h3>${esc(name2[r.extractor])}</h3><small>diferença média ${fx(r.mean_diff, 4)} · p = ${fx(r.wilcoxon_p, 2)}</small><div class="fig"><svg data-e="${esc(r.extractor)}" role="img" aria-label="Acurácia por dataset, ${esc(name2[r.extractor])}"></svg></div></div>`).join("");
 const draws = [...document.querySelectorAll("#trio svg")].map(s => () => {
   const W = s.clientWidth, H = s.clientHeight, m = {l: 34, r: 8, t: 8, b: 26};
   const pts = D.scatter[s.dataset.e], lo = 0.2;
   const x = v => m.l + (v - lo) / (1 - lo) * (W - m.l - m.r), y = v => H - m.b - (v - lo) / (1 - lo) * (H - m.t - m.b);
   const tk = W < 260 ? [0.2, 0.6, 1] : [0.2, 0.4, 0.6, 0.8, 1];
   s.innerHTML = tk.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--rule)"/><line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/>` +
-      `<text x="${x(t)}" y="${H - m.b + 16}" text-anchor="middle">${t.toFixed(1)}</text><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(1)}</text>`).join("") +
+      `<text x="${x(t)}" y="${H - m.b + 16}" text-anchor="middle">${fx(t, 1)}</text><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${fx(t, 1)}</text>`).join("") +
     `<line x1="${x(lo)}" y1="${y(lo)}" x2="${x(1)}" y2="${y(1)}" stroke="var(--ink)" stroke-width="1"/>` +
-    pts.map(([d, o, a]) => `<circle cx="${x(a)}" cy="${y(o)}" r="3.2" fill="var(--blue)" fill-opacity=".55"><title>${esc(d)}: nuestra ${o}, autores ${a}</title></circle>`).join("");
+    pts.map(([d, o, a]) => `<circle cx="${x(a)}" cy="${y(o)}" r="3.2" fill="var(--blue)" fill-opacity=".55"><title>${esc(d)}: nossa ${fx(o, 4)}, autores ${fx(a, 4)}</title></circle>`).join("");
 });
 const ro = new ResizeObserver(() => draws.forEach(d => d()));
 document.querySelectorAll("#trio svg").forEach(s => ro.observe(s));
 
 const T = D.ptbxl;
 document.getElementById("design").innerHTML = [
-  `PTB-XL 1.0.3: ${nf(T.all.records)} ECG de 12 derivaciones y 10 s, de ${nf(T.all.patients)} pacientes, con al menos una superclase. Folds oficiales: 1–8 contexto de TabPFN (${nf(T.train.records)}), 9 validación (${nf(T.val.records)}), 10 test (${nf(T.test.records)}), sin pacientes compartidos.`,
-  `Tarea multi-etiqueta: un TabPFN binario por superclase (NORM, MI, STTC, CD, HYP), 5 semillas cada uno. Métrica: AUC macro en el fold 10, la del benchmark de PTB-XL.`,
-  `Genéricos (los de la Fase 2, sobre las 12 derivaciones a 100 Hz): catch22, tsfresh, MultiROCKET. Específicos: NeuroKit2 (delineación P-QRS-T por derivación, 168 features) y <code>ECG_Feature_Extraction</code> (12 features), a 100 y 500 Hz. Combinados: cada genérico + NeuroKit2.`,
-  `Señal cruda en mV, sin normalizar. Todo lo que se ajusta (imputación de tsfresh, kernels de MultiROCKET) usa solo los folds 1–8.`,
+  `PTB-XL 1.0.3: ${nf(T.all.records)} ECG de 12 derivações e 10 s, de ${nf(T.all.patients)} pacientes, com pelo menos uma superclasse. Folds oficiais: 1–8 contexto do TabPFN (${nf(T.train.records)}), 9 validação (${nf(T.val.records)}), 10 teste (${nf(T.test.records)}), sem pacientes compartilhados.`,
+  `Tarefa multirrótulo: um TabPFN binário por superclasse (NORM, MI, STTC, CD, HYP), 5 sementes cada. Métrica: AUC macro no fold 10, a do benchmark do PTB-XL.`,
+  `Genéricos (os da Fase 2, sobre as 12 derivações a 100 Hz): catch22, tsfresh, MultiROCKET. Específicos: NeuroKit2 (delineação P-QRS-T por derivação, 168 features) e <code>ECG_Feature_Extraction</code> (12 features), a 100 e 500 Hz. Combinados: cada genérico + NeuroKit2.`,
+  `Sinal bruto em mV, sem normalização. Tudo o que é ajustado (imputação do tsfresh, kernels do MultiROCKET) usa apenas os folds 1–8.`,
 ].map(t => `<li>${t}</li>`).join("");
 
 const nk5 = pair("nk_500hz", "nk_100hz"), fe5 = pair("ecgfe_500hz", "ecgfe_100hz"), c22 = pair("c22_100hz", "nk_100hz");
 const mrc = pair("multirocket_100hz+nk_100hz", "multirocket_100hz"), tsc = pair("tsfresh_100hz+nk_100hz", "tsfresh_100hz"), cnk = pair("c22_100hz+nk_100hz", "nk_100hz");
-const d = r => `${sg(-r.diff)} [${f3(-r.ci_high)}, ${f3(-r.ci_low)}], p = ${pv(r.p_holm)}`;
-const e = r => `${sg(r.diff)} [${f3(r.ci_low)}, ${f3(r.ci_high)}], p = ${pv(r.p_holm)}`;
+const d = r => `${sg(-r.diff)} [${f3(-r.ci_high)}; ${f3(-r.ci_low)}], p = ${pv(r.p_holm)}`;
+const e = r => `${sg(r.diff)} [${f3(r.ci_low)}; ${f3(r.ci_high)}], p = ${pv(r.p_holm)}`;
 document.getElementById("findings").innerHTML = [
-  `NeuroKit2 supera a tsfresh (${d(ts)}) y a catch22 (${d(c22)}). Frente a MultiROCKET gana ${d(mr)}: tras corregir por comparaciones múltiples queda en el límite, así que se reporta como empate o ventaja leve.`,
-  `Combinar ayuda a catch22 (${e(c2)}) y a tsfresh (${e(tsc)}), pero no a MultiROCKET (${e(mrc)}). catch22 + NeuroKit2 no es distinto de NeuroKit2 solo (${e(cnk)}).`,
-  `NeuroKit2 da lo mismo a 100 y a 500 Hz (${e(nk5)}; correlación de Spearman mediana entre frecuencias ${D.rho.nk}). <code>ECG_Feature_Extraction</code> empeora a 500 Hz (${e(fe5)}; Spearman mediana ${D.rho.ecgfe}): su wavelet conserva otra banda según la frecuencia.`,
-  `La variación entre las 5 semillas de TabPFN es ≤ ${f3(Math.max(...P3.map(r => r.seed_std)))} de AUC; la incertidumbre la domina la muestra de test.`,
+  `O NeuroKit2 supera o tsfresh (${d(ts)}) e o catch22 (${d(c22)}). Em relação ao MultiROCKET ganha ${d(mr)}: após a correção por comparações múltiplas fica no limite, então é reportado como empate ou vantagem leve.`,
+  `Combinar ajuda o catch22 (${e(c2)}) e o tsfresh (${e(tsc)}), mas não o MultiROCKET (${e(mrc)}). catch22 + NeuroKit2 não difere do NeuroKit2 sozinho (${e(cnk)}).`,
+  `O NeuroKit2 dá o mesmo a 100 e a 500 Hz (${e(nk5)}; correlação de Spearman mediana entre frequências ${fx(D.rho.nk, 2)}). O <code>ECG_Feature_Extraction</code> piora a 500 Hz (${e(fe5)}; Spearman mediana ${fx(D.rho.ecgfe, 2)}): sua wavelet conserva uma banda diferente conforme a frequência.`,
+  `A variação entre as 5 sementes do TabPFN é ≤ ${f3(Math.max(...P3.map(r => r.seed_std)))} de AUC; a incerteza é dominada pela amostra de teste.`,
 ].map(t => `<li>${t}</li>`).join("");
 
 const cls = ["NORM", "MI", "STTC", "CD", "HYP"];
 document.getElementById("t3").innerHTML =
   `<thead><tr><th>Conjunto</th><th>Tipo</th><th class="n">Features</th><th class="n">AUC macro [IC 95 %]</th><th class="n">Val</th><th class="n">F1</th>${cls.map(c => `<th class="n">${c}</th>`).join("")}</tr></thead><tbody>` +
-  P3.map(r => `<tr${r.feature_set === "nk_100hz" ? ' class="hi"' : ""}><td>${esc(r.label)}</td><td>${r.group}</td><td class="n">${nf(r.n_features)}</td><td class="n">${f3(r.test_macro_auc)} [${f3(r.ci_low)}, ${f3(r.ci_high)}]</td><td class="n">${f3(r.val_macro_auc)}</td><td class="n">${f3(r.test_macro_f1)}</td>${cls.map(c => `<td class="n">${f3(r["test_auc_" + c])}</td>`).join("")}</tr>`).join("") + `</tbody>`;
+  P3.map(r => `<tr${r.feature_set === "nk_100hz" ? ' class="hi"' : ""}><td>${esc(r.label)}</td><td>${esc(GROUP[r.group] || r.group)}</td><td class="n">${nf(r.n_features)}</td><td class="n">${f3(r.test_macro_auc)} [${f3(r.ci_low)}; ${f3(r.ci_high)}]</td><td class="n">${f3(r.val_macro_auc)}</td><td class="n">${f3(r.test_macro_f1)}</td>${cls.map(c => `<td class="n">${f3(r["test_auc_" + c])}</td>`).join("")}</tr>`).join("") + `</tbody>`;
 
 document.getElementById("tp").innerHTML =
   `<thead><tr><th>A</th><th>B</th><th class="n">A − B</th><th class="n">IC 95 %</th><th class="n">p (Holm)</th></tr></thead><tbody>` +
-  D.paired.map(r => `<tr><td>${esc(r.a)}</td><td>${esc(r.b)}</td><td class="n">${sg(r.diff)}</td><td class="n">[${f3(r.ci_low)}, ${f3(r.ci_high)}]</td><td class="n">${pv(r.p_holm)}</td></tr>`).join("") + `</tbody>`;
+  D.paired.map(r => `<tr><td>${esc(r.a)}</td><td>${esc(r.b)}</td><td class="n">${sg(r.diff)}</td><td class="n">[${f3(r.ci_low)}; ${f3(r.ci_high)}]</td><td class="n">${pv(r.p_holm)}</td></tr>`).join("") + `</tbody>`;
 
 document.getElementById("tc").innerHTML =
-  `<thead><tr><th>Conjunto</th><th class="n">Extracción (min)</th><th class="n">TabPFN por unidad (s)</th><th>GPU</th></tr></thead><tbody>` +
-  P3.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${Math.round(r.extraction_min)}</td><td class="n">${Math.round(r.tabpfn_s_per_unit)}</td><td>${esc(r.gpus)}</td></tr>`).join("") + `</tbody>`;
+  `<thead><tr><th>Conjunto</th><th class="n">Extração (min)</th><th class="n">TabPFN por unidade (s)</th><th>GPU</th></tr></thead><tbody>` +
+  P3.map(r => `<tr><td>${esc(r.label)}</td><td class="n">${nf(Math.round(r.extraction_min))}</td><td class="n">${nf(Math.round(r.tabpfn_s_per_unit))}</td><td>${esc(r.gpus)}</td></tr>`).join("") + `</tbody>`;
 
 document.getElementById("foot").textContent =
-  `Generado por scripts/build_report.py desde results/ en el commit ${D.commit}. Corridas de TabPFN en PTB-XL: commits ${D.run_commits.join(", ")}. Datos: PTB-XL 1.0.3 (PhysioNet) y los 134 datasets UCR/UEA de los autores.`;
+  `Gerado por scripts/build_report.py a partir de results/ (commit ${D.commit}). Execuções do TabPFN no PTB-XL: commits ${D.run_commits.join(", ")}. Dados: PTB-XL 1.0.3 (PhysioNet) e os 134 datasets UCR/UEA dos autores.`;
 }
 </script>
 </body>

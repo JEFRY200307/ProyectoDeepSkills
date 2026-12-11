@@ -33,4 +33,4 @@ Antes de cualquier tarea, lee `docs/contexto.md`, `docs/papers.md` y `docs/plan-
 
 ## Idioma
 
-Documentación en español. Código, nombres de variables y commits en inglés.
+Documentación interna (`docs/`) en español. `README.md` y `report.html` (entregables para el ICMC-USP) en portugués. Código, nombres de variables y commits en inglés.
